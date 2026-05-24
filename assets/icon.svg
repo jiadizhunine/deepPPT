@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">deepPPT icon candidate C</title>
+  <desc id="desc">A compact monogram-style slide icon with segmented gradient, evidence cards, and a red conclusion rule.</desc>
+  <rect width="512" height="512" fill="#ffffff"/>
+  <rect x="56" y="64" width="400" height="384" fill="#F4F7FB"/>
+  <rect x="56" y="64" width="400" height="384" fill="none" stroke="#1F3864" stroke-width="16"/>
+  <rect x="94" y="102" width="40" height="86" fill="#1F3864"/>
+  <rect x="148" y="102" width="18" height="86" fill="#2E5EAA"/>
+  <path d="M94 235 L136 260 L94 285 Z" fill="#1F3864"/>
+  <rect x="158" y="242" width="244" height="24" fill="#1F3864"/>
+  <g>
+    <rect x="94" y="210" width="36" height="8" fill="#1F3864"/>
+    <rect x="130" y="210" width="36" height="8" fill="#41567C"/>
+    <rect x="166" y="210" width="36" height="8" fill="#637593"/>
+    <rect x="202" y="210" width="36" height="8" fill="#8693AB"/>
+    <rect x="238" y="210" width="36" height="8" fill="#A8B1C3"/>
+    <rect x="274" y="210" width="36" height="8" fill="#CAD0DA"/>
+    <rect x="310" y="210" width="36" height="8" fill="#E8EBEF"/>
+    <rect x="346" y="210" width="56" height="8" fill="#FFFFFF"/>
+  </g>
+  <rect x="94" y="314" width="136" height="58" fill="#ffffff" stroke="#2E5EAA" stroke-width="8"/>
+  <rect x="282" y="314" width="120" height="58" fill="#FFF6E5" stroke="#ED7D31" stroke-width="8"/>
+  <rect x="94" y="400" width="308" height="16" fill="#C00000"/>
+</svg>

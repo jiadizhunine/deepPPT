@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">deepPPT icon candidate B</title>
+  <desc id="desc">An abstract deepPPT mark using two title-bar blocks, a presentation canvas, and a red quality band.</desc>
+  <rect width="512" height="512" fill="#1F3864"/>
+  <rect x="70" y="70" width="372" height="372" fill="#ffffff"/>
+  <rect x="102" y="104" width="44" height="96" fill="#1F3864"/>
+  <rect x="162" y="104" width="20" height="96" fill="#2E5EAA"/>
+  <rect x="220" y="115" width="164" height="26" fill="#1A1A1A"/>
+  <rect x="220" y="157" width="128" height="18" fill="#2E5EAA"/>
+  <path d="M128 260 L178 291 L128 322 Z" fill="#1F3864"/>
+  <rect x="198" y="266" width="164" height="20" fill="#1F3864"/>
+  <rect x="198" y="306" width="116" height="18" fill="#9BB8DD"/>
+  <rect x="110" y="365" width="292" height="38" fill="#ffffff" stroke="#C00000" stroke-width="12"/>
+  <circle cx="388" cy="286" r="36" fill="#F4F7FB" stroke="#2E5EAA" stroke-width="12"/>
+  <path d="M372 287 L384 300 L407 273" fill="none" stroke="#70AD47" stroke-width="14" stroke-linecap="square" stroke-linejoin="miter"/>
+</svg>

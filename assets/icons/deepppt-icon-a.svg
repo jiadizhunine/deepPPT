@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">deepPPT icon candidate A</title>
+  <desc id="desc">A research slide with the deepPPT title-bar blocks, segmented rule, chevron header, and red key finding box.</desc>
+  <rect width="512" height="512" fill="#ffffff"/>
+  <rect x="48" y="56" width="416" height="400" fill="#ffffff" stroke="#1F3864" stroke-width="18"/>
+  <rect x="82" y="98" width="32" height="72" fill="#1F3864"/>
+  <rect x="126" y="98" width="16" height="72" fill="#2E5EAA"/>
+  <rect x="166" y="108" width="246" height="22" fill="#1A1A1A"/>
+  <g>
+    <rect x="82" y="196" width="33" height="8" fill="#1F3864"/>
+    <rect x="115" y="196" width="33" height="8" fill="#334A72"/>
+    <rect x="148" y="196" width="33" height="8" fill="#526587"/>
+    <rect x="181" y="196" width="33" height="8" fill="#72809C"/>
+    <rect x="214" y="196" width="33" height="8" fill="#919DB3"/>
+    <rect x="247" y="196" width="33" height="8" fill="#B0B9C9"/>
+    <rect x="280" y="196" width="33" height="8" fill="#CED5DE"/>
+    <rect x="313" y="196" width="33" height="8" fill="#E8EBEF"/>
+    <rect x="346" y="196" width="66" height="8" fill="#FFFFFF"/>
+  </g>
+  <path d="M102 257 L134 276 L102 295 Z" fill="#1F3864"/>
+  <rect x="154" y="260" width="232" height="18" fill="#1F3864"/>
+  <rect x="86" y="324" width="126" height="54" fill="#F4F7FB" stroke="#2E5EAA" stroke-width="8"/>
+  <rect x="232" y="324" width="126" height="54" fill="#FFF6E5" stroke="#ED7D31" stroke-width="8"/>
+  <rect x="86" y="405" width="340" height="34" fill="#ffffff" stroke="#C00000" stroke-width="8"/>
+</svg>
