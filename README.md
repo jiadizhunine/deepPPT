@@ -42,9 +42,9 @@ GitHub 可以保存 `.pptx` 文件，适合作为可下载参考；README 中无
 - 固化科研 PPT 视觉语法：标题栏、分段横线、chevron 小标题、红色结论框。
 - 支持从论文、已有 PPTX、提纲或要点生成新的学术汇报。
 - Codex 环境可选生成一张介绍页概念图；Claude Code、OpenClaw 和未知运行时默认跳过该路径。
-- 通过 `qa_layout.py` 阻断重复模板线、目录页红框、可见 provenance 标签、图题过近等问题。
+- 通过 `qa_layout.py` 阻断重复模板线、目录页红框、不合规范的可见图注、图题过近等问题。
 - 通过 `render_preview.py` 优先使用本机 PowerPoint 渲染，再使用 LibreOffice/Poppler 做回退预览。
-- 明确模型能力边界：文本模型可构建和跑确定性 QA，但最终视觉验收需要视觉模型或人工复核。
+- 渲染预览帮助在交付前检查版式、可读性和模板一致性。
 
 ## 安装
 
@@ -120,13 +120,6 @@ references/example_pptx/         # 公开示例 PPTX
 assets/previews/                 # README 预览图
 assets/icons/                    # 图标候选
 ```
-
-## 隐私与安全
-
-- 不要把包含真实身份、未公开课题、实验数据、医院/学校内部信息的 PPTX 直接提交到公开仓库。
-- 可见幻灯片不应写入 `AI-generated`、模型名、工具名、原始文件来源等构建痕迹。
-- 如果需要披露来源或生成过程，放在 speaker notes 或最终交付说明中，而不是幻灯片可见正文里。
-- 文本模型不能单独完成最终视觉 QA；需要视觉模型或人工检查渲染后的 PNG/contact sheet。
 
 ## 许可证
 

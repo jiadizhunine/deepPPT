@@ -42,9 +42,9 @@ GitHub can store `.pptx` files as downloadable references. Since README pages do
 - Encodes a concrete academic slide grammar: title bars, segmented rules, chevrons, and red key-finding boxes.
 - Supports new decks from papers, existing PPTX files, outlines, or structured notes.
 - Allows one Codex-only concept image on an intro slide when image tools are available; Claude Code, OpenClaw, and unknown runtimes skip that path by default.
-- Uses `qa_layout.py` to block duplicate template rules, red boxes on outline slides, visible provenance labels, and overly tight figure titles.
+- Uses `qa_layout.py` to block duplicate template rules, red boxes on outline slides, nonconforming visible captions, and overly tight figure titles.
 - Uses `render_preview.py` to render through native PowerPoint first, with LibreOffice and Poppler as resilient fallbacks.
-- Separates deterministic QA from final visual sign-off: text-only models can build and run checks, but cannot visually approve a deck alone.
+- Rendered previews help review layout, readability, and template consistency before delivery.
 
 ## Install
 
@@ -120,13 +120,6 @@ references/example_pptx/         # public example PPTX files
 assets/previews/                 # README preview images
 assets/icons/                    # icon candidates
 ```
-
-## Privacy and Safety
-
-- Do not commit decks that contain real identities, unpublished research, internal institutional information, or confidential data.
-- Visible slides should not include build traces such as `AI-generated`, model names, tool names, or original-file provenance.
-- Put provenance or generation details in speaker notes or handoff notes, not visible slide text.
-- Text-only models cannot provide final visual QA alone; a vision-capable model or human must inspect the rendered PNG/contact sheet.
 
 ## License
 
