@@ -22,6 +22,8 @@ import sys
 import uuid
 from pathlib import Path
 
+from libreoffice_runtime import find_libreoffice, libreoffice_environment
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -100,8 +102,6 @@ def _convert_with_libreoffice(pptx: Path, pdf_path: Path) -> bool:
     if not executable:
         return False
 
-    from office.soffice import get_soffice_env
-
     result = subprocess.run(
         [
             str(executable),
@@ -114,7 +114,7 @@ def _convert_with_libreoffice(pptx: Path, pdf_path: Path) -> bool:
         ],
         capture_output=True,
         text=True,
-        env=get_soffice_env(),
+        env=libreoffice_environment(),
         timeout=120,
     )
     produced = pdf_path.parent / f"{pptx.stem}.pdf"
@@ -126,9 +126,7 @@ def _convert_with_libreoffice(pptx: Path, pdf_path: Path) -> bool:
 
 
 def libreoffice_executable() -> Path | None:
-    from office.soffice import find_soffice
-
-    return find_soffice()
+    return find_libreoffice()
 
 
 def _convert_with_macos_powerpoint(pptx: Path, pdf_path: Path) -> bool:

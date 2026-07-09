@@ -1,0 +1,32 @@
+# deepPPT collaboration rules
+
+## Source and licensing
+
+- Add only project-owned implementations or material with a verified,
+  compatible redistribution license.
+- Do not copy or adapt code or documentation from
+  `anthropics/skills/skills/pptx`, `anthropics/skills/pptx`, or another source
+  whose license does not permit this repository's use and distribution.
+- Before bundling third-party code, schemas, templates, or assets, verify the
+  license and add every required attribution, notice, and license text.
+- Existing PPTX files are content sources only. Extract approved content and
+  rebuild a separate deck; do not add a generic package-editing toolkit.
+
+## Required verification
+
+Run these checks for changes to code, guidance, or examples:
+
+```bash
+.venv/bin/python -m compileall -q scripts tests
+.venv/bin/python -m unittest discover -s tests -v
+uvx ruff check scripts tests
+node --check references/example_pptx/build_deepppt_examples.js
+.venv/bin/python scripts/check_pptx.py references/example_pptx/deepPPT_intro_zh.pptx
+.venv/bin/python scripts/check_pptx.py references/example_pptx/deepPPT_intro_en.pptx
+.venv/bin/python scripts/qa_layout.py references/example_pptx/deepPPT_intro_zh.pptx
+.venv/bin/python scripts/qa_layout.py references/example_pptx/deepPPT_intro_en.pptx
+git diff --check
+```
+
+For builder changes, also rebuild both examples in a temporary directory,
+extract their text, and inspect rendered previews before publishing.

@@ -1,0 +1,60 @@
+name: CI
+
+"on":
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          npm install --global pptxgenjs@4.0.1
+
+      - name: Static and unit checks
+        run: |
+          python -m compileall -q scripts tests
+          python -m unittest discover -s tests -v
+          node --check references/example_pptx/build_deepppt_examples.js
+          python scripts/check_env.py --allow-degraded
+
+      - name: Validate checked-in examples
+        run: |
+          python scripts/check_pptx.py references/example_pptx/deepPPT_intro_zh.pptx
+          python scripts/check_pptx.py references/example_pptx/deepPPT_intro_en.pptx
+          python scripts/extract_pptx_text.py references/example_pptx/deepPPT_intro_zh.pptx --format tsv > "$RUNNER_TEMP/deepppt-zh.tsv"
+          python scripts/extract_pptx_text.py references/example_pptx/deepPPT_intro_en.pptx --format tsv > "$RUNNER_TEMP/deepppt-en.tsv"
+          python scripts/qa_layout.py references/example_pptx/deepPPT_intro_zh.pptx
+          python scripts/qa_layout.py references/example_pptx/deepPPT_intro_en.pptx
+
+      - name: Rebuild examples from source
+        run: |
+          mkdir -p "$RUNNER_TEMP/deepppt-build"
+          cd "$RUNNER_TEMP/deepppt-build"
+          python "$GITHUB_WORKSPACE/scripts/run_node_with_deps.py" "$GITHUB_WORKSPACE/references/example_pptx/build_deepppt_examples.js"
+          python "$GITHUB_WORKSPACE/scripts/check_pptx.py" deepPPT_intro_zh.pptx
+          python "$GITHUB_WORKSPACE/scripts/check_pptx.py" deepPPT_intro_en.pptx
+          python "$GITHUB_WORKSPACE/scripts/extract_pptx_text.py" deepPPT_intro_zh.pptx --format tsv > "$RUNNER_TEMP/deepppt-rebuilt-zh.tsv"
+          python "$GITHUB_WORKSPACE/scripts/extract_pptx_text.py" deepPPT_intro_en.pptx --format tsv > "$RUNNER_TEMP/deepppt-rebuilt-en.tsv"
+          python "$GITHUB_WORKSPACE/scripts/qa_layout.py" deepPPT_intro_zh.pptx
+          python "$GITHUB_WORKSPACE/scripts/qa_layout.py" deepPPT_intro_en.pptx
