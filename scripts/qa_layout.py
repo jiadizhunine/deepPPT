@@ -25,6 +25,8 @@ from pathlib import Path
 
 from lxml import etree
 
+from safe_zip import validate_members
+
 
 EMU_PER_INCH = 914400
 SLIDE_RE = re.compile(r"ppt/slides/slide(\d+)\.xml$")
@@ -100,6 +102,7 @@ def main() -> int:
 def check_deck(pptx: Path, min_chevron_gap: float) -> list[str]:
     findings: list[str] = []
     with zipfile.ZipFile(pptx, "r") as zf:
+        validate_members(zf)
         bad_member = zf.testzip()
         if bad_member:
             findings.append(f"PPTX zip integrity failed at {bad_member}")
@@ -109,7 +112,8 @@ def check_deck(pptx: Path, min_chevron_gap: float) -> list[str]:
             if not match:
                 continue
             slide_no = int(match.group(1))
-            root = etree.fromstring(zf.read(name))
+            parser = etree.XMLParser(resolve_entities=False, no_network=True)
+            root = etree.fromstring(zf.read(name), parser=parser)
             shapes = extract_shapes(root, slide_no)
             findings.extend(check_forbidden_text(shapes))
             findings.extend(check_template_rules(shapes, slide_no))
@@ -164,7 +168,7 @@ def check_forbidden_text(shapes: list[Shape]) -> list[str]:
     findings = []
     for shape in shapes:
         for forbidden in FORBIDDEN_VISIBLE_TEXT:
-            if forbidden in shape.text:
+            if forbidden.casefold() in shape.text.casefold():
                 findings.append(
                     f"slide {shape.slide}: forbidden visible text {forbidden!r}"
                 )
@@ -185,7 +189,11 @@ def check_template_rules(shapes: list[Shape], slide_no: int) -> list[str]:
         and not shape.name.startswith("Segmented Template Rule")
         and shape.name != "Inherited Hairline Mask"
     ]
-    if segmented and len(segmented) != 60:
+    if not segmented:
+        findings.append(
+            f"slide {slide_no}: missing segmented template rule"
+        )
+    elif len(segmented) != 60:
         findings.append(
             f"slide {slide_no}: expected 60 segmented template rule pieces, found {len(segmented)}"
         )

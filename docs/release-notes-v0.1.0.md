@@ -13,5 +13,5 @@ git clone https://github.com/jiadizhunine/deepPPT.git
 cd deepPPT
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-npm install -g pptxgenjs
+npm install -g pptxgenjs@4.0.1
 ```

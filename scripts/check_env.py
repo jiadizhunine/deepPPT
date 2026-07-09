@@ -22,7 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from office.soffice import find_soffice
+from libreoffice_runtime import find_libreoffice
 
 PYTHON_MIN = (3, 12)
 PYTHON_MIN_LABEL = "Python >= 3.12"
@@ -242,7 +242,7 @@ def markitdown_available() -> dict:
 
 
 def libreoffice_executable() -> Path | None:
-    return find_soffice()
+    return find_libreoffice()
 
 
 def platform_native_powerpoint_available(system: str) -> dict:

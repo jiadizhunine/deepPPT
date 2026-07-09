@@ -13,7 +13,10 @@ import re
 import sys
 import zipfile
 from pathlib import Path
-from xml.etree import ElementTree as ET
+
+from defusedxml import ElementTree as ET
+
+from safe_zip import validate_members
 
 
 NS = {
@@ -65,6 +68,7 @@ def main() -> int:
 
 def extract_slides(pptx_path: Path) -> list[dict]:
     with zipfile.ZipFile(pptx_path, "r") as zf:
+        validate_members(zf)
         order = get_slide_order(zf)
         slides = []
         for slide_name, hidden in order:

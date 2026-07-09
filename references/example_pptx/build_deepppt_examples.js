@@ -1,4 +1,6 @@
 const pptxgen = require("pptxgenjs");
+const path = require("path");
+const { spawnSync } = require("child_process");
 
 const C = {
   NAVY: "1F3864",
@@ -8,9 +10,7 @@ const C = {
   BLACK: "1A1A1A",
   BODYBG: "FFFFFF",
   PANEL: "F4F7FB",
-  MUTED: "6F6F6F",
-  ORANGE: "ED7D31",
-  GREEN: "70AD47",
+  MUTED: "7A7A7A",
 };
 
 const TEMPLATE_GRADIENT_COLORS = [
@@ -46,6 +46,19 @@ function font(lang) {
   return lang === "zh" ? "Microsoft YaHei" : "Arial";
 }
 
+async function writeNormalized(pres, fileName) {
+  await pres.writeFile({ fileName });
+  const python = process.env.DEEPPPT_PYTHON || (process.platform === "win32" ? "python" : "python3");
+  const normalizer = path.resolve(__dirname, "../../scripts/normalize_pptx.py");
+  const result = spawnSync(python, [normalizer, path.resolve(process.cwd(), fileName)], {
+    stdio: "inherit",
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(`PPTX normalization failed for ${fileName} (exit ${result.status})`);
+  }
+}
+
 function segmentedRule(slide, x, y, h, step, w) {
   TEMPLATE_GRADIENT_COLORS.forEach((color, i) => {
     slide.addShape("rect", {
@@ -53,7 +66,7 @@ function segmentedRule(slide, x, y, h, step, w) {
       y,
       w,
       h,
-      name: `Segmented Template Rule ${String(i + 1).padStart(2, "0")}`,
+      objectName: `Segmented Template Rule ${String(i + 1).padStart(2, "0")}`,
       fill: { color },
       line: { color, width: 0.25 },
     });
@@ -120,8 +133,8 @@ function card(slide, x, y, w, h, title, body, lang, opts = {}) {
   });
   slide.addText(body, {
     x: x + 0.18, y: y + 0.55, w: w - 0.36, h: h - 0.70,
-    fontFace: font(lang), fontSize: opts.bodySize || 14,
-    color: opts.bodyColor || C.BLACK, align: opts.align || "center",
+    fontFace: font(lang), fontSize: opts.bodySize || 15,
+    color: opts.bodyColor || C.BLACK, align: opts.align || "left",
     valign: "mid", margin: 0.02, fit: "shrink",
   });
 }
@@ -164,10 +177,10 @@ function flow(slide, steps, lang) {
   steps.forEach((step, i) => {
     const x = 0.55 + i * (w + gap);
     card(slide, x, y, w, 1.15, step[0], step[1], lang, {
-      fill: i % 2 ? "FFF6E5" : "EEF4FB",
-      line: i % 2 ? C.ORANGE : C.BLUE,
-      titleSize: 14,
-      bodySize: 12,
+      fill: i % 2 ? C.BODYBG : C.PANEL,
+      line: C.BLUE,
+      titleSize: 15,
+      bodySize: 13,
     });
     if (i < steps.length - 1) {
       slide.addText("→", {
@@ -181,9 +194,9 @@ function flow(slide, steps, lang) {
 
 function twoColumn(slide, leftTitle, leftLines, rightTitle, rightLines, lang) {
   card(slide, 0.65, 2.05, 5.85, 3.55, leftTitle, "", lang, { fill: "F4F7FB" });
-  card(slide, 6.85, 2.05, 5.85, 3.55, rightTitle, "", lang, { fill: "FFF8EF", line: C.ORANGE });
-  bulletText(slide, leftLines, 0.95, 2.78, 5.25, 2.40, lang, lang === "zh" ? 16 : 14);
-  bulletText(slide, rightLines, 7.15, 2.78, 5.25, 2.40, lang, lang === "zh" ? 16 : 14);
+  card(slide, 6.85, 2.05, 5.85, 3.55, rightTitle, "", lang, { fill: C.BODYBG });
+  bulletText(slide, leftLines, 0.95, 2.78, 5.25, 2.40, lang, 16);
+  bulletText(slide, rightLines, 7.15, 2.78, 5.25, 2.40, lang, 16);
 }
 
 function cover(pres, lang, copy, total) {
@@ -235,10 +248,10 @@ function grammar(pres, lang, copy, total) {
   const slide = pres.addSlide();
   titleBar(slide, copy.title, lang);
   chevron(slide, copy.chevron, 1.35, lang);
-  card(slide, 0.75, 2.05, 2.35, 1.30, copy.cards[0][0], copy.cards[0][1], lang, { fill: "EEF4FB" });
-  card(slide, 3.45, 2.05, 2.35, 1.30, copy.cards[1][0], copy.cards[1][1], lang, { fill: "F8FBFF" });
-  card(slide, 6.15, 2.05, 2.35, 1.30, copy.cards[2][0], copy.cards[2][1], lang, { fill: "FFF6E5", line: C.ORANGE, titleColor: C.ORANGE });
-  card(slide, 8.85, 2.05, 2.35, 1.30, copy.cards[3][0], copy.cards[3][1], lang, { fill: "FFF1F1", line: C.RED, titleColor: C.RED });
+  card(slide, 0.75, 2.05, 2.35, 1.30, copy.cards[0][0], copy.cards[0][1], lang, { fill: C.PANEL });
+  card(slide, 3.45, 2.05, 2.35, 1.30, copy.cards[1][0], copy.cards[1][1], lang, { fill: C.BODYBG });
+  card(slide, 6.15, 2.05, 2.35, 1.30, copy.cards[2][0], copy.cards[2][1], lang, { fill: C.PANEL });
+  card(slide, 8.85, 2.05, 2.35, 1.30, copy.cards[3][0], copy.cards[3][1], lang, { fill: C.BODYBG });
   slide.addText(copy.demoTitle, {
     x: 0.85, y: 4.05, w: 11.65, h: 0.35,
     fontFace: font(lang), fontSize: 18, bold: true, color: C.NAVY,
@@ -264,7 +277,7 @@ function workflow(pres, lang, copy, total) {
     fontFace: font(lang), fontSize: 18, bold: true, color: C.NAVY,
     margin: 0,
   });
-  bulletText(slide, copy.notes, 0.95, 4.55, 11.4, 1.05, lang, lang === "zh" ? 16 : 14);
+  bulletText(slide, copy.notes, 0.95, 4.55, 11.4, 1.05, lang, 16);
   keyFinding(slide, copy.key, lang);
   footer(slide, 5, total, lang);
 }
@@ -278,10 +291,10 @@ function architecture(pres, lang, copy, total) {
     const col = i % 3;
     const rowIdx = Math.floor(i / 3);
     card(slide, 0.80 + col * 4.15, 2.05 + rowIdx * 1.45, 3.65, 1.02, item[0], item[1], lang, {
-      fill: rowIdx === 0 ? "EEF4FB" : "FFFFFF",
-      line: rowIdx === 0 ? C.BLUE : "9BB8DD",
-      titleSize: 14,
-      bodySize: 12,
+      fill: rowIdx === 0 ? C.PANEL : C.BODYBG,
+      line: C.BLUE,
+      titleSize: 15,
+      bodySize: 13,
     });
   });
   keyFinding(slide, copy.key, lang);
@@ -292,9 +305,9 @@ function platform(pres, lang, copy, total) {
   const slide = pres.addSlide();
   titleBar(slide, copy.title, lang);
   chevron(slide, copy.chevron, 1.35, lang);
-  card(slide, 0.75, 2.05, 3.70, 1.65, copy.cards[0][0], copy.cards[0][1], lang, { fill: "EEF4FB", bodySize: 13 });
-  card(slide, 4.85, 2.05, 3.70, 1.65, copy.cards[1][0], copy.cards[1][1], lang, { fill: "FFF6E5", line: C.ORANGE, bodySize: 13 });
-  card(slide, 8.95, 2.05, 3.70, 1.65, copy.cards[2][0], copy.cards[2][1], lang, { fill: "FFF1F1", line: C.RED, bodySize: 13 });
+  card(slide, 0.75, 2.05, 3.70, 1.65, copy.cards[0][0], copy.cards[0][1], lang, { fill: C.PANEL, bodySize: 14 });
+  card(slide, 4.85, 2.05, 3.70, 1.65, copy.cards[1][0], copy.cards[1][1], lang, { fill: C.BODYBG, bodySize: 14 });
+  card(slide, 8.95, 2.05, 3.70, 1.65, copy.cards[2][0], copy.cards[2][1], lang, { fill: C.PANEL, bodySize: 14 });
   bulletText(slide, copy.notes, 0.95, 4.30, 11.5, 1.20, lang, lang === "zh" ? 16 : 14);
   keyFinding(slide, copy.key, lang);
   footer(slide, 7, total, lang);
@@ -380,7 +393,7 @@ function buildZh() {
     notes: ["PPTX 可以放在 GitHub 作为下载参考；README 里建议配合 PNG 预览图展示", "PowerPoint 是 macOS / Windows 的 fidelity renderer，LibreOffice/Poppler 用于韧性回退"],
     key: "最终发布前，必须同时通过脚本 QA 和渲染视觉复核",
   }, total);
-  return pres.writeFile({ fileName: "deepPPT_intro_zh.pptx" });
+  return writeNormalized(pres, "deepPPT_intro_zh.pptx");
 }
 
 function buildEn() {
@@ -463,7 +476,7 @@ function buildEn() {
     notes: ["PPTX files are suitable as downloadable GitHub references; README should show PNG previews", "PowerPoint is the fidelity renderer on macOS / Windows, with LibreOffice and Poppler as resilient fallbacks"],
     key: "A public example deck should pass both structural QA and rendered visual review",
   }, total);
-  return pres.writeFile({ fileName: "deepPPT_intro_en.pptx" });
+  return writeNormalized(pres, "deepPPT_intro_en.pptx");
 }
 
 Promise.all([buildZh(), buildEn()]).then(() => {

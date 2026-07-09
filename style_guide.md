@@ -56,9 +56,14 @@ Single font face per deck.
 | Section chevron header (`▸ …`) | 24 pt | bold | NAVY |
 | Figure caption above | 20 pt | bold | NAVY |
 | Body text / bullets | 18 pt | regular | BLACK |
+| Compact card label | 13–15 pt | regular | BLACK |
 | Bold inline keyword | 18 pt | bold | BLACK (never colored mid-paragraph) |
 | Formal figure caption | 12 pt | italic | MUTED |
 | Key-finding (red box) | 22 pt | bold | RED |
+
+Use compact card text only for short labels in dense overview/architecture
+grids. Main narrative bullets remain at least 16 pt, and every compact label
+must still be readable in the 150 dpi rendered preview.
 
 ## 4. Signature Elements
 
@@ -82,12 +87,10 @@ rectangles that fade from the left accent color to white. Keep this segmented
 construction on every slide, including content, outline, results, discussion,
 and thank-you slides.
 
-When editing or cloning slides, remove any inherited flat horizontal hairline
-before adding the segmented rule. A slide should never show two template rules.
-If the line is inherited from a layout/master and is not present in slide XML,
-cover it with a white no-line mask or use a blank layout before adding the
-segmented rule. Thank-you/closing slides keep one segmented rule and otherwise
-stay sparse.
+When rebuilding content from a prior deck, start with a blank generated slide
+instead of carrying over an inherited horizontal hairline. A slide should never
+show two template rules. Thank-you/closing slides keep one segmented rule and
+otherwise stay sparse.
 
 ### 4.2 Blue chevron section header
 
@@ -168,8 +171,8 @@ Rules:
 - Do not add a decorative rectangle around images. The reference decks let
   figures sit directly on the white slide background; use cropping and sizing
   for alignment, not a blue outer frame.
-- If editing PPTX XML directly, picture shapes should have no outline
-  (`a:ln/a:noFill`) so PowerPoint does not inherit a default border.
+- Generated picture shapes should use no outline so PowerPoint does not add a
+  default border.
 - Do not put build traces or provenance such as `AI-generated`, `Source figure extracted`, `from original deck`, model names, or tool names on the visible slide.
 - If provenance disclosure is needed, put it in speaker notes or the final handoff.
 

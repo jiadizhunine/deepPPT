@@ -1,0 +1,385 @@
+from __future__ import annotations
+
+import stat
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+from check_pptx import (  # noqa: E402
+    STRICT_DOCUMENT_REL_NS,
+    TRANSITIONAL_DOCUMENT_REL_NS,
+    check_pptx,
+)
+from normalize_pptx import normalize_package  # noqa: E402
+from qa_layout import Shape, check_forbidden_text, check_template_rules  # noqa: E402
+from safe_zip import ArchiveLimits, safe_extractall, validate_members  # noqa: E402
+
+
+CONTENT_TYPES = b"""<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>
+"""
+ROOT_RELS = b"""<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1"
+    Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+    Target="ppt/presentation.xml"/>
+</Relationships>
+"""
+SLIDE = b"""<?xml version="1.0" encoding="UTF-8"?>
+<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>
+"""
+
+
+def presentation_xml(
+    notes_after_slides: bool = False,
+    relationship_namespace: str = TRANSITIONAL_DOCUMENT_REL_NS,
+) -> bytes:
+    notes = "<p:notesMasterIdLst/>"
+    slides = '<p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst>'
+    children = slides + notes if notes_after_slides else notes + slides
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<p:presentation
+  xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+  xmlns:r="{relationship_namespace}">
+  {children}
+</p:presentation>
+""".encode()
+
+
+def presentation_rels(
+    extra: str = "",
+    slide_type: str = f"{TRANSITIONAL_DOCUMENT_REL_NS}/slide",
+) -> bytes:
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1"
+    Type="{slide_type}"
+    Target="slides/slide1.xml"/>
+  {extra}
+</Relationships>
+""".encode()
+
+
+def write_minimal_pptx(
+    path: Path,
+    *,
+    notes_after_slides: bool = False,
+    extra_relationship: str = "",
+    root_relationships: bytes = ROOT_RELS,
+    presentation: bytes | None = None,
+    slide_relationship_type: str = f"{TRANSITIONAL_DOCUMENT_REL_NS}/slide",
+) -> None:
+    members = {
+        "[Content_Types].xml": CONTENT_TYPES,
+        "_rels/.rels": root_relationships,
+        "ppt/presentation.xml": presentation or presentation_xml(notes_after_slides),
+        "ppt/_rels/presentation.xml.rels": presentation_rels(
+            extra_relationship,
+            slide_relationship_type,
+        ),
+        "ppt/slides/slide1.xml": SLIDE,
+    }
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name, payload in members.items():
+            archive.writestr(name, payload)
+
+
+class SafeZipTests(unittest.TestCase):
+    def test_default_limits_are_bounded_for_presentation_packages(self) -> None:
+        self.assertEqual(ArchiveLimits().max_members, 5_000)
+        self.assertEqual(ArchiveLimits().max_member_size, 256 * 1024 * 1024)
+        self.assertEqual(ArchiveLimits().max_total_size, 1024 * 1024 * 1024)
+
+    def test_enforces_member_count_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "many.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("one.txt", "1")
+                archive.writestr("two.txt", "2")
+            limits = ArchiveLimits(max_members=1, max_member_size=10, max_total_size=10)
+            with zipfile.ZipFile(archive_path) as archive:
+                with self.assertRaisesRegex(ValueError, "members"):
+                    validate_members(archive, limits)
+
+    def test_enforces_per_member_size_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "large-member.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("large.bin", b"a" * 6)
+            limits = ArchiveLimits(max_members=10, max_member_size=5, max_total_size=10)
+            with zipfile.ZipFile(archive_path) as archive:
+                with self.assertRaisesRegex(ValueError, "per-member limit"):
+                    validate_members(archive, limits)
+
+    def test_rejects_parent_traversal_before_extraction(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "unsafe.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("../escape.txt", "no")
+            with zipfile.ZipFile(archive_path) as archive:
+                with self.assertRaisesRegex(ValueError, "unsafe archive member"):
+                    safe_extractall(archive, Path(temp) / "out")
+            self.assertFalse((Path(temp) / "escape.txt").exists())
+
+    def test_rejects_windows_drive_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "unsafe.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("C:relative.txt", "no")
+            with zipfile.ZipFile(archive_path) as archive:
+                with self.assertRaisesRegex(ValueError, "unsafe archive member"):
+                    validate_members(archive)
+
+    def test_rejects_symbolic_links(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "unsafe.zip"
+            link = zipfile.ZipInfo("link")
+            link.create_system = 3
+            link.external_attr = (stat.S_IFLNK | 0o777) << 16
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr(link, "target")
+            with zipfile.ZipFile(archive_path) as archive:
+                with self.assertRaisesRegex(ValueError, "Symbolic|symbolic"):
+                    validate_members(archive)
+
+    def test_enforces_total_uncompressed_size(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "large.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("one.bin", b"a" * 6)
+                archive.writestr("two.bin", b"b" * 6)
+            limits = ArchiveLimits(max_members=10, max_member_size=10, max_total_size=10)
+            with zipfile.ZipFile(archive_path) as archive:
+                with self.assertRaisesRegex(ValueError, "expands"):
+                    validate_members(archive, limits)
+
+
+class PackageCheckerTests(unittest.TestCase):
+    def test_accepts_minimal_package(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "valid.pptx"
+            write_minimal_pptx(path)
+            self.assertEqual(check_pptx(path), [])
+
+    def test_accepts_strict_ooxml_relationship_types(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "strict.pptx"
+            strict_root = ROOT_RELS.replace(
+                TRANSITIONAL_DOCUMENT_REL_NS.encode(),
+                STRICT_DOCUMENT_REL_NS.encode(),
+            )
+            write_minimal_pptx(
+                path,
+                root_relationships=strict_root,
+                presentation=presentation_xml(
+                    relationship_namespace=STRICT_DOCUMENT_REL_NS
+                ),
+                slide_relationship_type=f"{STRICT_DOCUMENT_REL_NS}/slide",
+            )
+            self.assertEqual(check_pptx(path), [])
+
+    def test_rejects_missing_required_part(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "missing.pptx"
+            write_minimal_pptx(path)
+            rewritten = Path(temp) / "rewritten.pptx"
+            with zipfile.ZipFile(path) as source, zipfile.ZipFile(rewritten, "w") as target:
+                for info in source.infolist():
+                    if info.filename != "[Content_Types].xml":
+                        target.writestr(info, source.read(info))
+            findings = check_pptx(rewritten)
+            self.assertTrue(any("[Content_Types].xml" in item for item in findings))
+
+    def test_rejects_missing_internal_relationship_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "missing-target.pptx"
+            write_minimal_pptx(
+                path,
+                extra_relationship="""
+<Relationship Id="rId2"
+ Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme"
+ Target="theme/missing.xml"/>
+""",
+            )
+            findings = check_pptx(path)
+            self.assertTrue(any("missing internal relationship target" in item for item in findings))
+
+    def test_rejects_missing_slide_relationship(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "missing-slide-relationship.pptx"
+            missing_id = presentation_xml().replace(b'r:id="rId1"', b'r:id="rId9"')
+            write_minimal_pptx(path, presentation=missing_id)
+            findings = check_pptx(path)
+            self.assertTrue(any("missing relationship rId9" in item for item in findings))
+
+    def test_rejects_missing_root_office_document_relationship(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "no-office-document.pptx"
+            empty_root = b"""<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>
+"""
+            write_minimal_pptx(path, root_relationships=empty_root)
+            findings = check_pptx(path)
+            self.assertTrue(any("no officeDocument relationship" in item for item in findings))
+
+    def test_rejects_wrong_root_relationship_type(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "wrong-root-type.pptx"
+            wrong_type = ROOT_RELS.replace(b"/officeDocument\"", b"/core-properties\"")
+            write_minimal_pptx(path, root_relationships=wrong_type)
+            findings = check_pptx(path)
+            self.assertTrue(any("no officeDocument relationship" in item for item in findings))
+
+    def test_rejects_lookalike_root_relationship_namespace(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "lookalike-root-type.pptx"
+            lookalike = ROOT_RELS.replace(
+                f"{TRANSITIONAL_DOCUMENT_REL_NS}/officeDocument".encode(),
+                b"https://example.invalid/officeDocument",
+            )
+            write_minimal_pptx(path, root_relationships=lookalike)
+            findings = check_pptx(path)
+            self.assertTrue(any("no officeDocument relationship" in item for item in findings))
+
+    def test_rejects_lookalike_slide_relationship_namespace(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "lookalike-slide-type.pptx"
+            write_minimal_pptx(
+                path,
+                slide_relationship_type="https://example.invalid/slide",
+            )
+            findings = check_pptx(path)
+            self.assertTrue(any("is not a slide" in item for item in findings))
+
+    def test_rejects_wrong_root_office_document_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "wrong-root-target.pptx"
+            wrong_target = ROOT_RELS.replace(
+                b'Target="ppt/presentation.xml"',
+                b'Target="ppt/slides/slide1.xml"',
+            )
+            write_minimal_pptx(path, root_relationships=wrong_target)
+            findings = check_pptx(path)
+            self.assertTrue(any("expected ppt/presentation.xml" in item for item in findings))
+
+    def test_skips_external_relationship_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "external.pptx"
+            write_minimal_pptx(
+                path,
+                extra_relationship="""
+<Relationship Id="rId2"
+ Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+ Target="https://example.org/" TargetMode="External"/>
+""",
+            )
+            self.assertEqual(check_pptx(path), [])
+
+    def test_flags_external_file_relationship(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "local-file-link.pptx"
+            write_minimal_pptx(
+                path,
+                extra_relationship="""
+<Relationship Id="rId2"
+ Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+ Target="file:///home/example/private.csv" TargetMode="External"/>
+""",
+            )
+            findings = check_pptx(path)
+            self.assertTrue(any("may expose a local path" in item for item in findings))
+
+    def test_flags_external_windows_drive_relationship(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "windows-file-link.pptx"
+            write_minimal_pptx(
+                path,
+                extra_relationship=r"""
+<Relationship Id="rId2"
+ Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+ Target="C:\Users\example\private.csv" TargetMode="External"/>
+""",
+            )
+            findings = check_pptx(path)
+            self.assertTrue(any("may expose a local path" in item for item in findings))
+
+    def test_flags_external_unc_relationship(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "unc-file-link.pptx"
+            write_minimal_pptx(
+                path,
+                extra_relationship=r"""
+<Relationship Id="rId2"
+ Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+ Target="\\server\share\private.csv" TargetMode="External"/>
+""",
+            )
+            findings = check_pptx(path)
+            self.assertTrue(any("may expose a local path" in item for item in findings))
+
+    def test_rejects_notes_master_after_slide_list(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "wrong-order.pptx"
+            write_minimal_pptx(path, notes_after_slides=True)
+            findings = check_pptx(path)
+            self.assertTrue(any("notesMasterIdLst" in item for item in findings))
+
+    def test_detects_crc_corruption(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "corrupt.pptx"
+            write_minimal_pptx(path)
+            payload = bytearray(path.read_bytes())
+            marker = payload.find(b"<p:sld ")
+            self.assertNotEqual(marker, -1)
+            payload[marker + 1] ^= 1
+            path.write_bytes(payload)
+            findings = check_pptx(path)
+            self.assertTrue(any("CRC" in item for item in findings))
+
+
+class NormalizerTests(unittest.TestCase):
+    def test_repairs_order_and_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "normalize.pptx"
+            write_minimal_pptx(path, notes_after_slides=True)
+            self.assertTrue(normalize_package(path, path))
+            self.assertEqual(check_pptx(path), [])
+            self.assertFalse(normalize_package(path, path))
+
+
+class LayoutQaTests(unittest.TestCase):
+    @staticmethod
+    def shape(name: str, text: str = "") -> Shape:
+        return Shape(
+            slide=1,
+            kind="sp",
+            name=name,
+            text=text,
+            x=0.0,
+            y=1.1,
+            w=0.2,
+            h=0.02,
+        )
+
+    def test_accepts_sixty_segment_rule_pieces(self) -> None:
+        shapes = [self.shape(f"Segmented Template Rule {index}") for index in range(60)]
+        self.assertEqual(check_template_rules(shapes, 1), [])
+
+    def test_rejects_missing_segmented_rule(self) -> None:
+        findings = check_template_rules([], 1)
+        self.assertTrue(any("missing segmented template rule" in item for item in findings))
+
+    def test_forbidden_text_is_case_insensitive(self) -> None:
+        findings = check_forbidden_text([self.shape("caption", "AI-GENERATED")])
+        self.assertTrue(any("forbidden visible text" in item for item in findings))
+
+
+if __name__ == "__main__":
+    unittest.main()

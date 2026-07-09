@@ -296,6 +296,7 @@ function segmentedTemplateRule(slide, x, y, w, h, step) {
   colors.forEach((color, i) => {
     slide.addShape("rect", {
       x: x + i * step, y, w, h,
+      objectName: `Segmented Template Rule ${String(i + 1).padStart(2, "0")}`,
       fill: { color }, line: { color, width: 0.25 },
     });
   });
@@ -308,7 +309,7 @@ function coverGradientRule(slide) {
 
 function contentGradientRule(slide) {
   // Same segmented template family under content-slide titles.
-  // If editing/cloning a slide, remove or mask inherited flat rules first.
+  // Build on a blank slide so no inherited flat rule competes with this one.
   segmentedTemplateRule(slide, 0.35, 1.15, 0.215, 0.05, 0.211);
 }
 
@@ -369,5 +370,5 @@ function figureCaption(slide, text, x, y, w) {
 □ Figure/subfigure titles start at least 0.20" below full-width chevron headers
 □ Figure captions are audience-facing only: `图N · 主题` / `表N · 主题` / `概念图 · 主题`
 □ No visible build/provenance labels such as `AI-generated` or `Source figure extracted`
-□ Body text ≥ 16 pt, left-aligned
+□ Main body text ≥ 16 pt and left-aligned; compact card labels may be 13–15 pt only when readable at 150 dpi
 ```

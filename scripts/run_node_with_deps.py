@@ -41,6 +41,7 @@ def main() -> int:
         if existing:
             entries.append(existing)
         env["NODE_PATH"] = os.pathsep.join(entries)
+    env.setdefault("DEEPPPT_PYTHON", sys.executable)
 
     return subprocess.run([node, str(script), *args.args], env=env).returncode
 

@@ -1,61 +1,82 @@
-# pptxgenjs for deepPPT
+# PptxGenJS conventions for deepPPT
 
-The core `pptxgenjs` API is identical to the generic `pptx` skill. This file
-covers only deepPPT-specific usage; resolve any bundled helper paths relative
-to the current `deepPPT` skill directory.
+This note covers only the conventions that connect a PptxGenJS builder to the
+deepPPT checks.  The visual specification lives in
+[`style_guide.md`](style_guide.md), and complete page compositions live in
+[`slide_patterns.md`](slide_patterns.md).
 
-## Minimum boilerplate
+## Runtime contract
+
+Use PptxGenJS 4.0.1 and create a new presentation rather than modifying an
+input package.  A minimal entry point is:
 
 ```javascript
 const pptxgen = require("pptxgenjs");
-const path = require("path");
-const pres = new pptxgen();
-pres.layout = "LAYOUT_WIDE";            // 13.333 × 7.5
-pres.title   = "…";
-pres.author  = "…";
 
-// Paste helpers from slide_patterns.md here (C, F, titleBar, chevron, keyFinding, figureCaption)
+async function main() {
+  const deck = new pptxgen();
+  deck.layout = "LAYOUT_WIDE";
+  deck.author = "deepPPT";
+  deck.subject = "Academic presentation";
+  deck.title = "Replace with the deck title";
+  deck.lang = "zh-CN"; // use en-US for an English-only deck
 
-// Build slides …
+  const slide = deck.addSlide();
+  slide.background = { color: "FFFFFF" };
+  // Add deepPPT elements here.
 
-pres.writeFile({ fileName: "output.pptx" });
+  await deck.writeFile({ fileName: "output.pptx" });
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
 ```
 
-## deepPPT-specific gotchas
-
-1. **No rounded rectangles.** Always use `pres.shapes.RECTANGLE` (or the string `"rect"`). Rounded corners are not in the reference aesthetic.
-2. **No shadows, no decorative gradients, no transparency.** The only gradient-like elements are the reference segmented template rules from `coverGradientRule()` and `contentGradientRule()`.
-3. **Chevron character**: use the literal `▸` (U+25B8) in strings, not `>`. Save the file as UTF-8.
-4. **CJK font**: set `fontFace: "Microsoft YaHei"` for Chinese + Latin mixed decks. Fall back to `"Arial"` for pure English. Never mix.
-5. **Red box border width**: `line: { color: C.RED, width: 1.75 }`. Thinner looks wimpy, thicker looks like a warning sticker.
-6. **Images use formal audience-facing captions only** — see `figureCaption()` in slide_patterns.md. Use `图N · 主题`, `表N · 主题`, or `概念图 · 主题`; do not show `AI-generated`, `Source figure extracted`, model names, tool names, or original-deck provenance on the slide.
-7. **Don't stretch images** — always use `sizing: { type: "contain", w, h }` so scientific figures keep their aspect ratio.
-8. **Do not wrap images in extra frames.** Use the image boundary, cropping, captions, and whitespace for structure. Blue rectangles are for callouts/tables/metrics, not picture containers.
-9. **Codex-only intro concept image** — only embed `assets/intro-concept.png` when the current operator is Codex and a Codex image generation tool (`image2` / built-in image generation) actually produced the file. For non-Codex users or unknown runtimes, omit the image and use native shapes/text; never leave a broken placeholder image path.
-10. **Cover has no bottom keyword strip** unless the user explicitly requests one.
-
-## Running the build
-
-Use the Python executable from the deepPPT `.venv` for these commands
-(`.venv/bin/python` on macOS, `.venv\Scripts\python` on Windows):
+Run a builder through the repository wrapper when `pptxgenjs` is installed
+globally:
 
 ```bash
-python <deepPPT>/scripts/check_env.py              # must show Full-power status: PASS
-python <deepPPT>/scripts/run_node_with_deps.py build_pptx_deep.js
-python <deepPPT>/scripts/extract_pptx_text.py output.pptx
-python <deepPPT>/scripts/qa_layout.py output.pptx
-python <deepPPT>/scripts/render_preview.py output.pptx --out preview
+.venv/bin/python scripts/run_node_with_deps.py path/to/build.js
 ```
 
-`qa_layout.py` passing is necessary but not sufficient. Final delivery still
-requires visual inspection of the rendered slide PNGs/contact sheet by a
-vision-capable agent or a human reviewer. A text-only model may build and run
-deterministic QA, but cannot sign off final visual quality alone.
+The wrapper exposes the current Python executable as `DEEPPPT_PYTHON`.  The
+maintained example builder uses that value to call the normalizer after writing
+the file.
 
-## Common pitfalls (same as pptx skill)
+## Names that support deterministic QA
 
-- **NEVER use `#` with hex colors** (`"#1F3864"` corrupts the file — use `"1F3864"`).
-- **Never encode opacity in 8-char hex strings.** Use the `opacity` property.
-- **Bullets**: set `bullet: true` on the run. Do not type `•` manually.
-- **Fresh instance per presentation.** Call `new pptxgen()` inside the script.
-- **Don't reuse option objects** across `addShape`/`addText` calls — they get mutated.
+Give each of the 60 rectangles in the segmented title rule an `objectName`
+beginning with `Segmented Template Rule`.  `qa_layout.py` counts those shapes
+and rejects a missing or flattened rule.  Use descriptive object names for
+other repeated components as well; they make package inspection easier without
+placing diagnostic text on the slide.
+
+Keep all coordinates inside the grid in `style_guide.md`.  Reserve the bottom
+key-finding region before placing figures or body text.  When content cannot fit
+at the documented type size, split the claim across slides instead of relying
+on aggressive shrinking.
+
+## Existing presentations
+
+Do not open an existing PPTX as a package-editing target.  Extract its text with
+`scripts/extract_pptx_text.py`, copy only the user-approved figures or data, and
+build a new presentation with the source file left unchanged.
+
+## Required post-build checks
+
+Run these commands from the repository root:
+
+```bash
+.venv/bin/python scripts/normalize_pptx.py output.pptx
+.venv/bin/python scripts/check_pptx.py output.pptx
+.venv/bin/python scripts/extract_pptx_text.py output.pptx
+.venv/bin/python scripts/qa_layout.py output.pptx
+.venv/bin/python scripts/render_preview.py output.pptx --out preview
+```
+
+The package checker verifies ZIP integrity, required presentation parts,
+relationship targets, slide references, and the notes-master element order.  A
+passing package check does not replace rendered review.  Inspect each preview
+page and regenerate from the JavaScript source when a visual defect appears.
