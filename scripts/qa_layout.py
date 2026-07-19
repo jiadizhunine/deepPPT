@@ -18,7 +18,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import re
 import sys
 import zipfile
 from dataclasses import dataclass
@@ -26,11 +25,11 @@ from pathlib import Path
 
 from lxml import etree
 
+from extract_pptx_text import get_slide_order
 from safe_zip import validate_members
 
 
 EMU_PER_INCH = 914400
-SLIDE_RE = re.compile(r"ppt/slides/slide(\d+)\.xml$")
 
 NS = {
     "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
@@ -109,11 +108,9 @@ def check_deck(pptx: Path, min_chevron_gap: float) -> list[str]:
         if bad_member:
             findings.append(f"PPTX zip integrity failed at {bad_member}")
 
-        for name in sorted(zf.namelist(), key=slide_sort_key):
-            match = SLIDE_RE.fullmatch(name)
-            if not match:
-                continue
-            slide_no = int(match.group(1))
+        order = get_slide_order(zf, allow_fallback=False)
+        for slide_no, (slide_file, _hidden) in enumerate(order, start=1):
+            name = f"ppt/slides/{slide_file}"
             parser = etree.XMLParser(resolve_entities=False, no_network=True)
             root = etree.fromstring(zf.read(name), parser=parser)
             shapes = extract_shapes(root, slide_no)
@@ -124,11 +121,6 @@ def check_deck(pptx: Path, min_chevron_gap: float) -> list[str]:
             findings.extend(check_chevron_clearance(shapes, min_chevron_gap))
     findings.extend(check_key_finding_frequency(slide_shapes))
     return findings
-
-
-def slide_sort_key(name: str) -> tuple[int, str]:
-    match = SLIDE_RE.fullmatch(name)
-    return (int(match.group(1)), name) if match else (10_000, name)
 
 
 def extract_shapes(root: etree._Element, slide_no: int) -> list[Shape]:

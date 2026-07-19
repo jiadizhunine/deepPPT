@@ -20,6 +20,7 @@ from check_pptx import (  # noqa: E402
 from normalize_pptx import normalize_package  # noqa: E402
 from qa_layout import (  # noqa: E402
     Shape,
+    check_deck,
     check_forbidden_text,
     check_key_finding_frequency,
     check_template_rules,
@@ -91,6 +92,82 @@ def write_minimal_pptx(
         ),
         "ppt/slides/slide1.xml": SLIDE,
     }
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name, payload in members.items():
+            archive.writestr(name, payload)
+
+
+def qa_slide_xml(has_key_finding: bool) -> bytes:
+    key_finding = ""
+    if has_key_finding:
+        key_finding = """
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="1" name="Bottom key-finding"/>
+          <p:cNvSpPr/>
+          <p:nvPr/>
+        </p:nvSpPr>
+        <p:spPr>
+          <a:xfrm>
+            <a:off x="457200" y="5989320"/>
+            <a:ext cx="10972800" cy="594360"/>
+          </a:xfrm>
+          <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+          <a:ln><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:ln>
+        </p:spPr>
+      </p:sp>
+"""
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+       xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <p:cSld><p:spTree>{key_finding}</p:spTree></p:cSld>
+</p:sld>
+""".encode()
+
+
+def write_reordered_qa_pptx(
+    path: Path,
+    *,
+    key_findings_by_file: tuple[bool, ...],
+    presentation_order: tuple[int, ...],
+    relationship_namespace: str = TRANSITIONAL_DOCUMENT_REL_NS,
+) -> None:
+    slide_ids = "".join(
+        f'<p:sldId id="{255 + index}" r:id="rId{slide_file}"/>'
+        for index, slide_file in enumerate(presentation_order, start=1)
+    )
+    presentation = f"""<?xml version="1.0" encoding="UTF-8"?>
+<p:presentation
+  xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+  xmlns:r="{relationship_namespace}">
+  <p:sldIdLst>{slide_ids}</p:sldIdLst>
+</p:presentation>
+""".encode()
+    relationships = "".join(
+        f"""
+  <Relationship Id="rId{slide_file}"
+    Type="{relationship_namespace}/slide"
+    Target="slides/slide{slide_file}.xml"/>
+"""
+        for slide_file in range(1, len(key_findings_by_file) + 1)
+    )
+    presentation_relationships = f"""<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+{relationships}
+</Relationships>
+""".encode()
+    members = {
+        "[Content_Types].xml": CONTENT_TYPES,
+        "_rels/.rels": ROOT_RELS,
+        "ppt/presentation.xml": presentation,
+        "ppt/_rels/presentation.xml.rels": presentation_relationships,
+    }
+    members.update(
+        {
+            f"ppt/slides/slide{index}.xml": qa_slide_xml(has_key_finding)
+            for index, has_key_finding in enumerate(key_findings_by_file, start=1)
+        }
+    )
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
         for name, payload in members.items():
             archive.writestr(name, payload)
@@ -414,6 +491,42 @@ class LayoutQaTests(unittest.TestCase):
             (5, [self.bottom_key_finding(5)]),
         ]
         self.assertEqual(check_key_finding_frequency(slides), [])
+
+    def test_uses_presentation_order_for_consecutive_key_findings(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "reordered.pptx"
+            write_reordered_qa_pptx(
+                path,
+                key_findings_by_file=(True, False, True, True),
+                presentation_order=(1, 3, 4, 2),
+            )
+            findings = check_deck(path, min_chevron_gap=0.20)
+            self.assertTrue(
+                any("slides 1-3" in item and "3 consecutive" in item for item in findings)
+            )
+
+    def test_supports_strict_relationship_namespace_in_presentation_order(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "strict-reordered.pptx"
+            write_reordered_qa_pptx(
+                path,
+                key_findings_by_file=(True, True, True, False),
+                presentation_order=(1, 4, 2, 3),
+                relationship_namespace=STRICT_DOCUMENT_REL_NS,
+            )
+            findings = check_deck(path, min_chevron_gap=0.20)
+            self.assertFalse(any("consecutive slides" in item for item in findings))
+
+    def test_rejects_unresolvable_presentation_order(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "broken-order.pptx"
+            write_reordered_qa_pptx(
+                path,
+                key_findings_by_file=(True, False, True, True),
+                presentation_order=(1, 9, 3, 4),
+            )
+            with self.assertRaisesRegex(ValueError, "missing slide relationships: rId9"):
+                check_deck(path, min_chevron_gap=0.20)
 
 
 if __name__ == "__main__":
