@@ -12,6 +12,12 @@
 - Existing PPTX files are content sources only. Extract approved content and
   rebuild a separate deck; do not add a generic package-editing toolkit.
 
+## Visual contract
+
+The bottom red key-finding box is opt-in, not a content-slide default.  Use it
+only for a decisive, non-duplicative takeaway, and keep the example decks free
+of runs of three or more consecutive red boxes.
+
 ## Required verification
 
 Run these checks for changes to code, guidance, or examples:

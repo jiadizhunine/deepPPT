@@ -2,7 +2,12 @@
 
 Patterns for each slide type. Use together with [style_guide.md](style_guide.md) and [pptxgenjs.md](pptxgenjs.md).
 
-All coordinates are for `LAYOUT_WIDE` (13.333 × 7.5 inches). Import the helpers (`C`, `F`, `titleBar`, `chevron`, `keyFinding`, `figureCaption`) from your build script — see the example at the end.
+All coordinates are for `LAYOUT_WIDE` (13.333 × 7.5 inches). Import the helpers (`C`, `F`, `titleBar`, `chevron`, `keyFindingIfNeeded`, `figureCaption`) from your build script — see the example at the end.
+
+Plan each slide with `keyFinding: null` by default.  Supply a sentence only for
+a decisive result, synthesis, recommendation, or final take-home that is not
+already expressed by the action title.  The patterns below deliberately omit
+the box from routine background, intro, and mechanism pages.
 
 ---
 
@@ -66,7 +71,8 @@ s.addText([
 s.addImage({ path: "assets/fig1.jpg", x: 6.7, y: 2.1, w: 6.2, h: 3.8, sizing: {type: "contain", w: 6.2, h: 3.8} });
 figureCaption(s, "图1 · 研究背景示意图", 6.7, 5.95, 6.2);
 
-keyFinding(s, "老年MuSC的活化延迟是领域公认表型，但其分子驱动因子未知");
+// No key-finding box by default: this page establishes context rather than a
+// decision-worthy result.
 ```
 
 ---
@@ -105,7 +111,8 @@ s.addImage({
 });
 figureCaption(s, "概念图 · PD-1/PD-L1 免疫治疗与肠-肺免疫轴", 6.45, 5.75, 6.05);
 
-keyFinding(s, "本研究将 PD-L1 TPS 分层与肠道微生态特征连接起来，寻找免疫治疗相关线索");
+// No key-finding box by default: the action title and concept image already
+// orient the audience.
 ```
 
 ---
@@ -137,17 +144,18 @@ rows.forEach((r, i) => {
 
 ---
 
-## 5. Results slide (figure + right-hand takeaway)
+## 5. Results slide (figure + right-hand takeaway, optional key-finding)
 
-Single figure left, interpretive bullets right, red key-finding at bottom.
+Single figure left and interpretive bullets right.  Add the red box only when
+this is a decision-worthy result and its synthesis is not already the title.
 
 ```javascript
 titleBar(s, "Fig. 1 | NDRG1 在老年MuSC中显著上调");
 chevron(s, "转录组 + 蛋白水平双重验证", 1.35);
 
 // Figure on left
-s.addImage({ path: "assets/fig1.jpg", x: 0.5, y: 2.05, w: 7.8, h: 4.2, sizing:{type:"contain", w:7.8, h:4.2} });
-figureCaption(s, "图1 · NDRG1 在老年 MuSC 中显著上调", 0.5, 6.3, 7.8);
+s.addImage({ path: "assets/fig1.jpg", x: 0.5, y: 2.05, w: 7.8, h: 3.8, sizing:{type:"contain", w:7.8, h:3.8} });
+figureCaption(s, "图1 · NDRG1 在老年 MuSC 中显著上调", 0.5, 5.93, 7.8);
 
 // Right takeaways
 s.addText("Key observations", { x: 8.6, y: 2.05, w: 4.3, h: 0.45, fontSize: 20, bold: true, color: C.NAVY, fontFace: F.face });
@@ -158,7 +166,7 @@ s.addText([
   { text: "IF: Old MuSC NDRG1 CTCF 显著↑", options: { bullet: true } },
 ], { x: 8.6, y: 2.55, w: 4.3, h: 3.4, fontSize: 17, color: C.BLACK, fontFace: F.face, paraSpaceAfter: 6 });
 
-keyFinding(s, "NDRG1 是老年MuSC中与活化/增殖相关基因里变化最大的因子");
+keyFindingIfNeeded(s, "NDRG1 是老年MuSC中与活化/增殖相关基因里变化最大的因子");
 ```
 
 ---
@@ -179,7 +187,7 @@ s.addText("cKO MuSC 中 p-mTOR/mTOR、p-AKT/AKT 比值升高；GSEA 在 MTORC1 �
 
 chevron(s, "Rapamycin 同时逆转活化与存活表型", 6.0, 22);
 
-keyFinding(s, "NDRG1 通过压制 mTOR 形成 mirror-GAlert 态：慢活化 + 高存活");
+// No key-finding box: the action title already states the mechanism.
 ```
 
 ---
@@ -211,14 +219,15 @@ s.addText([
   { text: "是否适用于其他组织干细胞待验证", options: { bullet: true } },
 ], { x: 7.35, y: 2.15, w: 5.45, h: 4.2, fontSize: 16, color: C.BLACK, fontFace: F.face, paraSpaceAfter: 6 });
 
-keyFinding(s, "概念上锐利、机制清晰；跨物种 / 跨组织边界待后续验证");
+keyFindingIfNeeded(s, "概念上锐利、机制清晰；跨物种 / 跨组织边界待后续验证");
 ```
 
 ---
 
 ## 8. Take-home / conclusions slide
 
-White bg, blue chevron take-homes, red box at bottom. Mirrors the reference decks' closing slide.
+White background and blue chevron take-homes, with an optional final red box
+when one sentence deserves to anchor the entire deck.
 
 ```javascript
 titleBar(s, "Take-home Message");
@@ -235,7 +244,7 @@ takeaways.forEach((t, i) => {
   chevron(s, t, y, 22);
 });
 
-keyFinding(s, "Survivorship bias：干细胞池是被筛选出来的，而不是整体『老化』");
+keyFindingIfNeeded(s, "Survivorship bias：干细胞池是被筛选出来的，而不是整体『老化』");
 ```
 
 ---
@@ -335,7 +344,8 @@ function topFigureTitleY(chevronY = 1.34, chevronH = 0.45) {
   return chevronY + chevronH + 0.20;
 }
 
-function keyFinding(slide, text) {
+function keyFindingIfNeeded(slide, text) {
+  if (!text) return false;
   const y = 6.55, h = 0.65;
   slide.addShape("rect", {
     x: 0.5, y, w: 12.333, h,
@@ -346,6 +356,7 @@ function keyFinding(slide, text) {
     fontFace: F.face, fontSize: 22, bold: true, color: C.RED,
     align: "center", valign: "middle"
   });
+  return true;
 }
 
 function figureCaption(slide, text, x, y, w) {
@@ -364,8 +375,9 @@ function figureCaption(slide, text, x, y, w) {
 □ Title bar present and standard (two NAVY rects + black title + segmented gradient rule)
 □ Exactly one horizontal template rule; no inherited flat hairline remains visible
 □ ≥ 1 blue ▸ chevron subheader
-□ Red key-finding box at y = 6.55 on substantive content slides only
+□ Red key-finding defaults to off; when present, it adds a non-duplicative decisive takeaway
 □ No red bottom key-finding box on outline / agenda / table-of-contents slides
+□ No run of three or more consecutive slides with bottom red key-finding boxes
 □ Figures centered or in left-figure / right-text layout, without decorative outer frames
 □ Figure/subfigure titles start at least 0.20" below full-width chevron headers
 □ Figure captions are audience-facing only: `图N · 主题` / `表N · 主题` / `概念图 · 主题`

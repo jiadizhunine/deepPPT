@@ -53,8 +53,22 @@ and rejects a missing or flattened rule.  Use descriptive object names for
 other repeated components as well; they make package inspection easier without
 placing diagnostic text on the slide.
 
-Keep all coordinates inside the grid in `style_guide.md`.  Reserve the bottom
-key-finding region before placing figures or body text.  When content cannot fit
+Keep all coordinates inside the grid in `style_guide.md`.  Model the bottom
+key-finding as an optional slide-plan field and leave it `null` by default:
+
+```javascript
+const slidePlan = {
+  title: "Action title",
+  keyFinding: null, // opt in only for a decisive, non-duplicative takeaway
+};
+
+keyFindingIfNeeded(slide, slidePlan.keyFinding);
+```
+
+Reserve the bottom key-finding region only when that field is populated;
+otherwise the evidence region may extend to `y = 7.05`.  Do not populate the
+field merely because a page has body content.  `qa_layout.py` rejects a run of
+three or more slides with bottom red key-finding boxes.  When content cannot fit
 at the documented type size, split the claim across slides instead of relying
 on aggressive shrinking.
 

@@ -109,7 +109,8 @@ function chevron(slide, text, y, lang, size = 24) {
   });
 }
 
-function keyFinding(slide, text, lang) {
+function keyFindingIfNeeded(slide, text, lang) {
+  if (!text) return false;
   slide.addShape("rect", {
     x: 0.50, y: 6.55, w: 12.333, h: 0.65,
     fill: { color: C.BODYBG }, line: { color: C.RED, width: 1.75 },
@@ -120,6 +121,7 @@ function keyFinding(slide, text, lang) {
     bold: true, color: C.RED, align: "center", valign: "mid",
     margin: 0.02, fit: "shrink",
   });
+  return true;
 }
 
 function card(slide, x, y, w, h, title, body, lang, opts = {}) {
@@ -240,7 +242,7 @@ function problem(pres, lang, copy, total) {
   titleBar(slide, copy.title, lang);
   chevron(slide, copy.chevron, 1.35, lang);
   twoColumn(slide, copy.leftTitle, copy.leftLines, copy.rightTitle, copy.rightLines, lang);
-  keyFinding(slide, copy.key, lang);
+  keyFindingIfNeeded(slide, copy.key, lang);
   footer(slide, 3, total, lang);
 }
 
@@ -263,7 +265,7 @@ function grammar(pres, lang, copy, total) {
     fontFace: font(lang), fontSize: lang === "zh" ? 16 : 14,
     bold: true, color: C.RED, align: "center", margin: 0, fit: "shrink",
   });
-  keyFinding(slide, copy.key, lang);
+  keyFindingIfNeeded(slide, copy.key, lang);
   footer(slide, 4, total, lang);
 }
 
@@ -278,7 +280,7 @@ function workflow(pres, lang, copy, total) {
     margin: 0,
   });
   bulletText(slide, copy.notes, 0.95, 4.55, 11.4, 1.05, lang, 16);
-  keyFinding(slide, copy.key, lang);
+  keyFindingIfNeeded(slide, copy.key, lang);
   footer(slide, 5, total, lang);
 }
 
@@ -297,7 +299,7 @@ function architecture(pres, lang, copy, total) {
       bodySize: 13,
     });
   });
-  keyFinding(slide, copy.key, lang);
+  keyFindingIfNeeded(slide, copy.key, lang);
   footer(slide, 6, total, lang);
 }
 
@@ -309,7 +311,7 @@ function platform(pres, lang, copy, total) {
   card(slide, 4.85, 2.05, 3.70, 1.65, copy.cards[1][0], copy.cards[1][1], lang, { fill: C.BODYBG, bodySize: 14 });
   card(slide, 8.95, 2.05, 3.70, 1.65, copy.cards[2][0], copy.cards[2][1], lang, { fill: C.PANEL, bodySize: 14 });
   bulletText(slide, copy.notes, 0.95, 4.30, 11.5, 1.20, lang, lang === "zh" ? 16 : 14);
-  keyFinding(slide, copy.key, lang);
+  keyFindingIfNeeded(slide, copy.key, lang);
   footer(slide, 7, total, lang);
 }
 
@@ -327,7 +329,7 @@ function buildZh() {
     chevron: "从风格约束到渲染 QA，形成可复现的 PPT 生产线",
     rows: [
       ["定位", "面向中文科研汇报、组会、答辩与 journal club"],
-      ["视觉语法", "标题栏、分段渐变横线、chevron 小标题、红色结论框"],
+      ["视觉语法", "标题栏、分段渐变横线、chevron 小标题、选择性红色结论框"],
       ["生成流程", "输入材料 → 大纲 → pptxgenjs → QA → 预览复核"],
       ["工具链", "PPTX 文本抽取、结构 QA、PowerPoint/LibreOffice 渲染"],
       ["平台边界", "文本模型可构建，最终视觉验收需要视觉模型或人工复核"],
@@ -344,16 +346,15 @@ function buildZh() {
   }, total);
   grammar(pres, "zh", {
     title: "视觉语法 · 从参考 PPT 提炼出的稳定格式",
-    chevron: "模板横线、标题栏、证据区和结论框共同建立 deepPPT 识别度",
+    chevron: "模板横线、标题栏、证据区和选择性结论框共同建立 deepPPT 识别度",
     cards: [
       ["分段横线", "深蓝到浅色渐变\n不是单条浅蓝线"],
       ["标题栏", "双蓝色竖块 + 黑色粗标题\n保持留白"],
       ["证据对象", "图表居中放大\n不额外套蓝框"],
-      ["底部结论", "实质内容页用红框\n目录页不使用"],
+      ["底部结论", "关键结论页可用红框\n普通内容页默认不使用"],
     ],
-    demoTitle: "示例：每页最后只保留一句能带走的结论",
-    demoKey: "红色 key-finding 框是结论，不是装饰，也不是第二段正文",
-    key: "风格规则必须被脚本和 QA 共同约束，否则很容易在复制旧页时回退",
+    demoTitle: "示例：只在关键转折页突出一句能带走的结论",
+    demoKey: "红色 key-finding 框是稀缺强调，不是每页固定页脚",
   }, total);
   workflow(pres, "zh", {
     title: "工作流 · 生成、渲染、修复形成闭环",
@@ -366,8 +367,7 @@ function buildZh() {
       ["渲染", "PowerPoint / LibreOffice"],
     ],
     noteTitle: "关键要求",
-    notes: ["最终生成必须在 macOS / Windows 的完整 Office 环境验证", "目录 / 汇报大纲页是导航页，不走底部红框 workflow", "如果模型不能看 PNG 预览，必须交给视觉模型或人工验收"],
-    key: "deepPPT 的核心不是一次生成，而是可重复的“生成—预览—修复—再验收”循环",
+    notes: ["最终生成必须在 macOS / Windows 的完整 Office 环境验证", "红框默认关闭，仅为关键结果、综合判断或最终 take-home 显式启用", "如果模型不能看 PNG 预览，必须交给视觉模型或人工验收"],
   }, total);
   architecture(pres, "zh", {
     title: "架构 · Skill 文档与确定性脚本分工",
@@ -377,10 +377,9 @@ function buildZh() {
       ["style_guide.md", "颜色、字体、标题栏、图注与红框规则"],
       ["slide_patterns.md", "封面、目录、结果、结论页坐标模式"],
       ["check_env.py", "检查 PowerPoint、LibreOffice、Poppler、Python 包"],
-      ["qa_layout.py", "阻断重复横线、目录红框、图题过近等问题"],
+      ["qa_layout.py", "阻断重复横线、目录红框、连续滥用红框、图题过近等问题"],
       ["render_preview.py", "用 PowerPoint 优先渲染，再 fallback 到 LibreOffice"],
     ],
-    key: "deepPPT 用“可读规则 + 可执行检查”让不同 agent 生成同一种 PPT",
   }, total);
   platform(pres, "zh", {
     title: "平台边界 · Codex、Claude Code 与文本模型怎么协作",
@@ -410,7 +409,7 @@ function buildEn() {
     chevron: "A reproducible slide pipeline from visual rules to rendered QA",
     rows: [
       ["Positioning", "Academic decks for research talks, defenses, journal clubs, and lab meetings"],
-      ["Visual grammar", "Title bar, segmented rule, chevron headers, and red key-finding boxes"],
+      ["Visual grammar", "Title bar, segmented rule, chevron headers, and selective key-finding boxes"],
       ["Generation flow", "Source material → outline → pptxgenjs → QA → rendered preview"],
       ["Toolchain", "PPTX text extraction, structural QA, PowerPoint/LibreOffice rendering"],
       ["Runtime boundary", "Text models can build; final visual sign-off needs vision or human review"],
@@ -427,16 +426,15 @@ function buildEn() {
   }, total);
   grammar(pres, "en", {
     title: "Visual Grammar · A Concrete Reference-Derived Format",
-    chevron: "Segmented rules, title bars, evidence regions, and conclusion boxes define the deck identity",
+    chevron: "Segmented rules, title bars, evidence regions, and selective conclusion boxes define the deck identity",
     cards: [
       ["Segmented rule", "Navy-to-white gradient\nnot a flat pale line"],
       ["Title bar", "Two blue blocks + bold black title\nwith clean whitespace"],
       ["Evidence object", "Large centered charts\nwithout extra outer frames"],
-      ["Key finding", "Red box for substantive slides\nnever for outline slides"],
+      ["Key finding", "Red box for decisive takeaways\noff by default"],
     ],
-    demoTitle: "Example: one takeaway sentence at the bottom of each substantive slide",
-    demoKey: "The red key-finding box is the conclusion, not decoration or a second paragraph",
-    key: "Style rules need both documentation and automated QA, otherwise copied slides regress quickly",
+    demoTitle: "Example: reserve the red box for a genuine turning-point takeaway",
+    demoKey: "The red key-finding box is scarce emphasis, not a fixed footer",
   }, total);
   workflow(pres, "en", {
     title: "Workflow · Generate, Render, Inspect, Fix",
@@ -449,8 +447,7 @@ function buildEn() {
       ["Render", "PowerPoint first"],
     ],
     noteTitle: "Non-negotiables",
-    notes: ["Final decks should be rendered on the target macOS or Windows Office environment", "Outline / agenda slides are navigation pages and must not use the bottom red key-finding box", "If the model cannot inspect PNG previews, hand off visual sign-off to a vision model or a human"],
-    key: "The real product is the repeatable generate-preview-fix-signoff loop",
+    notes: ["Final decks should be rendered on the target macOS or Windows Office environment", "Red boxes default to off and are enabled only for decisive results, synthesis, or a final take-home", "If the model cannot inspect PNG previews, hand off visual sign-off to a vision model or a human"],
   }, total);
   architecture(pres, "en", {
     title: "Architecture · Documents for Judgment, Scripts for Fragile Steps",
@@ -460,10 +457,9 @@ function buildEn() {
       ["style_guide.md", "Color, typography, title bar, captions, and red box rules"],
       ["slide_patterns.md", "Coordinates for cover, outline, result, and closing slides"],
       ["check_env.py", "Checks PowerPoint, LibreOffice, Poppler, and Python packages"],
-      ["qa_layout.py", "Blocks duplicate rules, outline red boxes, tight figure titles"],
+      ["qa_layout.py", "Blocks duplicate rules, outline red boxes, red-box overuse, tight figure titles"],
       ["render_preview.py", "Renders with PowerPoint first and LibreOffice fallback"],
     ],
-    key: "Readable rules plus executable checks let different agents produce one coherent deck style",
   }, total);
   platform(pres, "en", {
     title: "Platform Boundary · Codex, Claude Code, and Text-Only Models",

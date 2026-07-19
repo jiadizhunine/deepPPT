@@ -18,7 +18,12 @@ from check_pptx import (  # noqa: E402
     check_pptx,
 )
 from normalize_pptx import normalize_package  # noqa: E402
-from qa_layout import Shape, check_forbidden_text, check_template_rules  # noqa: E402
+from qa_layout import (  # noqa: E402
+    Shape,
+    check_forbidden_text,
+    check_key_finding_frequency,
+    check_template_rules,
+)
 from safe_zip import ArchiveLimits, safe_extractall, validate_members  # noqa: E402
 
 
@@ -379,6 +384,36 @@ class LayoutQaTests(unittest.TestCase):
     def test_forbidden_text_is_case_insensitive(self) -> None:
         findings = check_forbidden_text([self.shape("caption", "AI-GENERATED")])
         self.assertTrue(any("forbidden visible text" in item for item in findings))
+
+    @staticmethod
+    def bottom_key_finding(slide: int) -> Shape:
+        return Shape(
+            slide=slide,
+            kind="sp",
+            name="Bottom key-finding",
+            text="",
+            x=0.5,
+            y=6.55,
+            w=12.333,
+            h=0.65,
+            line="C00000",
+        )
+
+    def test_rejects_three_consecutive_key_findings(self) -> None:
+        slides = [
+            (slide, [self.bottom_key_finding(slide)]) for slide in range(2, 5)
+        ]
+        findings = check_key_finding_frequency(slides)
+        self.assertTrue(any("3 consecutive slides" in item for item in findings))
+
+    def test_accepts_selective_key_findings(self) -> None:
+        slides = [
+            (2, [self.bottom_key_finding(2)]),
+            (3, []),
+            (4, [self.bottom_key_finding(4)]),
+            (5, [self.bottom_key_finding(5)]),
+        ]
+        self.assertEqual(check_key_finding_frequency(slides), [])
 
 
 if __name__ == "__main__":
