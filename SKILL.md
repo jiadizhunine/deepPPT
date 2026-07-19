@@ -3,7 +3,7 @@ name: deep-ppt
 description: Use when creating research-style PowerPoint decks for lab meetings, journal clubs, defenses, weekly reports, or conferences, especially Chinese or English academic slides that need the deepPPT blue title system, evidence-led layouts, selective red key findings, package checks, and rendered visual review.
 license: MIT
 metadata:
-  version: 0.1.2
+  version: 0.1.3
 ---
 
 # deepPPT

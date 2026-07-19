@@ -18,6 +18,10 @@ The bottom red key-finding box is opt-in, not a content-slide default.  Use it
 only for a decisive, non-duplicative takeaway, and keep the example decks free
 of runs of three or more consecutive red boxes.
 
+Deck-wide sequence checks must follow the slide order declared in
+`ppt/presentation.xml`; never infer presentation order from `slideN.xml` file
+names.
+
 ## Required verification
 
 Run these checks for changes to code, guidance, or examples:

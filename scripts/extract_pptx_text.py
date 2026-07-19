@@ -26,6 +26,18 @@ NS = {
     "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
 }
 
+TRANSITIONAL_DOCUMENT_REL_NS = (
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+)
+STRICT_DOCUMENT_REL_NS = "http://purl.oclc.org/ooxml/officeDocument/relationships"
+DOCUMENT_REL_NAMESPACES = (
+    TRANSITIONAL_DOCUMENT_REL_NS,
+    STRICT_DOCUMENT_REL_NS,
+)
+SLIDE_RELATIONSHIP_TYPES = {
+    f"{namespace}/slide" for namespace in DOCUMENT_REL_NAMESPACES
+}
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -83,32 +95,64 @@ def extract_slides(pptx_path: Path) -> list[dict]:
         return slides
 
 
-def get_slide_order(zf: zipfile.ZipFile) -> list[tuple[str, bool]]:
+def get_slide_order(
+    zf: zipfile.ZipFile, *, allow_fallback: bool = True
+) -> list[tuple[str, bool]]:
     rels_root = ET.fromstring(zf.read("ppt/_rels/presentation.xml.rels"))
     rid_to_target = {}
-    for rel in rels_root.findall("rel:Relationship", NS):
+    for rel in rels_root.iter():
+        if local_name(rel.tag) != "Relationship":
+            continue
         rel_type = rel.attrib.get("Type", "")
         target = rel.attrib.get("Target", "")
-        if rel_type.endswith("/slide") and target:
+        if rel_type in SLIDE_RELATIONSHIP_TYPES and target:
             rid_to_target[rel.attrib["Id"]] = normalize_slide_target(target)
 
     pres_root = ET.fromstring(zf.read("ppt/presentation.xml"))
     order = []
-    for sld_id in pres_root.findall(".//p:sldId", NS):
-        rid = sld_id.attrib.get(f"{{{NS['r']}}}id")
-        if rid in rid_to_target:
-            order.append((rid_to_target[rid], sld_id.attrib.get("show") == "0"))
+    unresolved = []
+    for sld_id in pres_root.iter():
+        if local_name(sld_id.tag) != "sldId":
+            continue
+        rid = relationship_id(sld_id)
+        if not rid or rid not in rid_to_target:
+            unresolved.append(rid or "<missing r:id>")
+            continue
+        hidden = sld_id.attrib.get("show", "1").casefold() in {"0", "false", "off"}
+        order.append((rid_to_target[rid], hidden))
 
-    if order:
+    if order and not unresolved:
         return order
 
-    # Fallback for malformed decks with no presentation order.
     slide_files = [
         name.removeprefix("ppt/slides/")
         for name in zf.namelist()
         if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)
     ]
+    if not slide_files:
+        return []
+    if not allow_fallback:
+        if unresolved:
+            refs = ", ".join(unresolved)
+            raise ValueError(
+                f"presentation order references missing slide relationships: {refs}"
+            )
+        raise ValueError("presentation.xml does not define a usable slide order")
+
+    # Text extraction can still inspect malformed decks in package-number order.
     return [(name, False) for name in sorted(slide_files, key=slide_sort_key)]
+
+
+def relationship_id(elem: ET.Element) -> str | None:
+    for namespace in DOCUMENT_REL_NAMESPACES:
+        rid = elem.attrib.get(f"{{{namespace}}}id")
+        if rid:
+            return rid
+    return None
+
+
+def local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
 
 
 def normalize_slide_target(target: str) -> str:
