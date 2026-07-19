@@ -1,9 +1,9 @@
 ---
 name: deep-ppt
-description: Use when creating research-style PowerPoint decks for lab meetings, journal clubs, defenses, weekly reports, or conferences, especially Chinese or English academic slides that need the deepPPT blue title system, evidence-led layouts, red key findings, package checks, and rendered visual review.
+description: Use when creating research-style PowerPoint decks for lab meetings, journal clubs, defenses, weekly reports, or conferences, especially Chinese or English academic slides that need the deepPPT blue title system, evidence-led layouts, selective red key findings, package checks, and rendered visual review.
 license: MIT
 metadata:
-  version: 0.1.1
+  version: 0.1.2
 ---
 
 # deepPPT
@@ -39,11 +39,20 @@ The non-negotiable visual rules are:
 - 16:9 `LAYOUT_WIDE` pages with one font family per deck;
 - the two-block title marker and 60-piece segmented rule on content slides;
 - navy chevron labels for sections inside a slide;
-- a single red key-finding statement on substantive pages, but not on cover,
-  outline, references, or closing pages;
+- a red key-finding statement only when the slide earns extra emphasis; it is
+  optional rather than a default content-slide footer;
 - evidence figures placed on white without decorative outer frames;
 - no model names, build traces, local paths, or internal provenance labels in
   visible slide content.
+
+Decide on the red key-finding box while planning the outline.  Default to no
+box.  Add one only when the slide contains a decision-worthy result, section
+synthesis, recommendation, or final take-home; the sentence adds interpretation
+that is not already stated by the action title or chevron; and it fits on one
+line without aggressive shrinking.  Omit it on cover, outline, routine
+background, definitions, methods, workflows, architecture, references, and
+thank-you pages.  Avoid consecutive uses; `qa_layout.py` rejects runs of three
+or more bottom key-finding boxes.
 
 Use PptxGenJS 4.0.1 and follow [pptxgenjs.md](pptxgenjs.md) for the small set of
 project-specific generation conventions.  Optional generated imagery is only

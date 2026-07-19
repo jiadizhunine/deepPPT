@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.1-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-v0.1.2-blue" alt="Version">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/platform-Codex%20%7C%20Claude_Code%20%7C%20OpenClaw-purple" alt="Platform">
   <img src="https://img.shields.io/badge/output-PPTX-orange" alt="Output">
@@ -26,7 +26,7 @@
 
 deepPPT is an Agent Skill for creating academic PowerPoint decks: lab meetings, defenses, journal clubs, research reports, and conference-style presentations. It does more than describe a style. It includes deterministic scripts for environment checks, PPTX text extraction, package checks, layout QA, and rendered previews through PowerPoint or LibreOffice.
 
-The goal is consistency across agents: segmented navy-to-white template rules, two-block title bars, blue chevron section headers, evidence-first layouts, and red key-finding boxes on substantive slides.
+The goal is consistency across agents: segmented navy-to-white template rules, two-block title bars, blue chevron section headers, evidence-first layouts, and red key-finding boxes reserved for genuinely important takeaways.
 
 ## Examples
 
@@ -39,10 +39,10 @@ GitHub can store `.pptx` files as downloadable references. Since README pages do
 
 ## Features
 
-- Encodes a concrete academic slide grammar: title bars, segmented rules, chevrons, and red key-finding boxes.
+- Encodes a concrete academic slide grammar: title bars, segmented rules, chevrons, and selectively used red key-finding boxes.
 - Rebuilds new decks from papers, outlines, structured notes, or content extracted from an existing PPTX; it does not modify the input PPTX in place.
 - Allows one Codex-only concept image on an intro slide when image tools are available; Claude Code, OpenClaw, and unknown runtimes skip that path by default.
-- Uses `qa_layout.py` to block duplicate template rules, red boxes on outline slides, visible build/provenance labels, and overly tight figure titles.
+- Uses `qa_layout.py` to block duplicate template rules, red boxes on outline slides, runs of three or more red key-finding boxes, visible build/provenance labels, and overly tight figure titles.
 - Uses `render_preview.py` to render through native PowerPoint first, with LibreOffice and Poppler as resilient fallbacks.
 - Rendered previews help review layout, readability, and template consistency before delivery.
 
@@ -122,7 +122,7 @@ Recommended QA loop after generation:
 ## Workflow
 
 1. Ingest a PDF, outline, or structured notes; for PPTX input, extract its content and leave the source file unchanged.
-2. Plan the deck with action titles.
+2. Plan the deck with action titles; keep red boxes off by default and opt in only for a decisive result, synthesis, recommendation, or final take-home.
 3. Build the deck using `pptxgenjs`.
 4. Normalize PptxGenJS package order, then run deterministic QA for text, package relationships, and template rules.
 5. Render previews with PowerPoint first and LibreOffice/Poppler as fallback.

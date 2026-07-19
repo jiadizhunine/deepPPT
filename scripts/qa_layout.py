@@ -5,6 +5,7 @@ that are easy to miss in a contact sheet:
 
 - duplicate or flat template rules
 - red key-finding boxes on outline/agenda/table-of-contents slides
+- runs of three or more slides with bottom red key-finding boxes
 - figure/subfigure titles colliding with or sitting too close to full-width
   chevron headers
 - visible build/provenance labels
@@ -101,6 +102,7 @@ def main() -> int:
 
 def check_deck(pptx: Path, min_chevron_gap: float) -> list[str]:
     findings: list[str] = []
+    slide_shapes: list[tuple[int, list[Shape]]] = []
     with zipfile.ZipFile(pptx, "r") as zf:
         validate_members(zf)
         bad_member = zf.testzip()
@@ -115,10 +117,12 @@ def check_deck(pptx: Path, min_chevron_gap: float) -> list[str]:
             parser = etree.XMLParser(resolve_entities=False, no_network=True)
             root = etree.fromstring(zf.read(name), parser=parser)
             shapes = extract_shapes(root, slide_no)
+            slide_shapes.append((slide_no, shapes))
             findings.extend(check_forbidden_text(shapes))
             findings.extend(check_template_rules(shapes, slide_no))
             findings.extend(check_outline_slides(shapes, slide_no))
             findings.extend(check_chevron_clearance(shapes, min_chevron_gap))
+    findings.extend(check_key_finding_frequency(slide_shapes))
     return findings
 
 
@@ -222,28 +226,49 @@ def check_outline_slides(shapes: list[Shape], slide_no: int) -> list[str]:
     if not is_outline:
         return []
 
-    red_bottom_boxes = [
-        shape
-        for shape in shapes
-        if shape.kind == "sp"
-        and shape.line == "C00000"
-        and shape.y >= 6.2
-        and shape.w >= 10.0
-    ]
-    red_bottom_text = [
-        shape
-        for shape in shapes
-        if shape.kind == "sp"
-        and shape.fill == "C00000"
-        and shape.text
-        and shape.y >= 6.2
-        and shape.w >= 8.0
-    ]
-    if red_bottom_boxes or red_bottom_text:
+    if has_bottom_key_finding(shapes):
         return [
             f"slide {slide_no}: outline/agenda slides must not use the bottom red key-finding box"
         ]
     return []
+
+
+def has_bottom_key_finding(shapes: list[Shape]) -> bool:
+    return any(
+        shape.kind == "sp"
+        and shape.y >= 6.2
+        and (
+            (shape.line == "C00000" and shape.w >= 10.0)
+            or (shape.fill == "C00000" and shape.text and shape.w >= 8.0)
+        )
+        for shape in shapes
+    )
+
+
+def check_key_finding_frequency(
+    slides: list[tuple[int, list[Shape]]], max_consecutive: int = 2
+) -> list[str]:
+    findings: list[str] = []
+    run: list[int] = []
+
+    def flush() -> None:
+        if len(run) <= max_consecutive:
+            return
+        span = f"{run[0]}-{run[-1]}" if len(run) > 1 else str(run[0])
+        findings.append(
+            f"slides {span}: bottom red key-finding boxes appear on "
+            f"{len(run)} consecutive slides; use them selectively "
+            f"(maximum {max_consecutive} consecutive)"
+        )
+
+    for slide_no, shapes in slides:
+        if has_bottom_key_finding(shapes):
+            run.append(slide_no)
+            continue
+        flush()
+        run = []
+    flush()
+    return findings
 
 
 def check_chevron_clearance(shapes: list[Shape], min_gap: float) -> list[str]:

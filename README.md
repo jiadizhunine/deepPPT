@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.1-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-v0.1.2-blue" alt="Version">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/platform-Codex%20%7C%20Claude_Code%20%7C%20OpenClaw-purple" alt="Platform">
   <img src="https://img.shields.io/badge/output-PPTX-orange" alt="Output">
@@ -26,7 +26,7 @@
 
 deepPPT 是一个 Agent Skill，用来生成中文科研汇报、组会、答辩、journal club 和会议风格 PowerPoint。它不只描述“怎么排版”，还把容易出错的步骤做成脚本检查：环境检查、PPTX 文本抽取、包结构检查、版式 QA、PowerPoint/LibreOffice 渲染预览。
 
-它的目标是让不同 agent 生成的 PPT 看起来像同一套模板：深蓝到浅色的分段横线、双蓝块标题栏、蓝色 chevron 小标题、图表证据区、底部红色 key-finding 结论框。
+它的目标是让不同 agent 生成的 PPT 看起来像同一套模板：深蓝到浅色的分段横线、双蓝块标题栏、蓝色 chevron 小标题、图表证据区，以及只在关键结论页使用的红色 key-finding 框。
 
 ## 示例
 
@@ -39,10 +39,10 @@ GitHub 可以保存 `.pptx` 文件，适合作为可下载参考；README 中无
 
 ## 功能特色
 
-- 固化科研 PPT 视觉语法：标题栏、分段横线、chevron 小标题、红色结论框。
+- 固化科研 PPT 视觉语法：标题栏、分段横线、chevron 小标题，以及按需使用的红色结论框。
 - 支持从论文、提纲、要点或已有 PPTX 中提取的内容重建新的学术汇报；不原位修改输入 PPTX。
 - Codex 环境可选生成一张介绍页概念图；Claude Code、OpenClaw 和未知运行时默认跳过该路径。
-- 通过 `qa_layout.py` 阻断重复模板线、目录页红框、可见构建/来源标签、图题过近等问题。
+- 通过 `qa_layout.py` 阻断重复模板线、目录页红框、连续三页以上滥用红框、可见构建/来源标签、图题过近等问题。
 - 通过 `render_preview.py` 优先使用本机 PowerPoint 渲染，再使用 LibreOffice/Poppler 做回退预览。
 - 渲染预览帮助在交付前检查版式、可读性和模板一致性。
 
@@ -119,7 +119,7 @@ Keep the deepPPT visual style, include rendered QA, and provide the final PPTX.
 ## 工作流程
 
 1. 读取来源材料：PDF、提纲、结构化要点；若输入为 PPTX，先提取内容并保留原文件不变。
-2. 规划大纲：每页用动作标题表达主张。
+2. 规划大纲：每页用动作标题表达主张；红框默认关闭，只为关键结果、综合判断、建议或最终 take-home 显式启用。
 3. 使用 `pptxgenjs` 构建 PPTX。
 4. 规范化 PptxGenJS 包顺序，再运行确定性 QA：文本、PPTX 包与关系完整性、模板规则。
 5. 渲染预览：优先 PowerPoint，必要时 LibreOffice/Poppler 回退。

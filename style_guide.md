@@ -17,7 +17,7 @@ const C = {
   NAVY:    "1F3864",  // primary — title bar accents, big title text, section headers
   BLUE:    "2E5EAA",  // accent — chevron, thin rules, box borders
   BLUE_LT: "DCE6F4",  // very light blue — segmented divider tails only
-  RED:     "C00000",  // key-finding bottom box, occasion label on cover
+  RED:     "C00000",  // selective key-finding box, occasion label on cover
   BLACK:   "1A1A1A",  // body text
   BODYBG:  "FFFFFF",  // slide background (always white on content slides)
   PANEL:   "F4F7FB",  // subtle fill for inline callout panels (use sparingly)
@@ -118,9 +118,11 @@ slide.addShape("rect", {
 slide.addText(text, { x: x+0.15, y: y+0.08, w: w-0.3, h: h-0.16, fontSize: 18, bold: true, color: C.BLACK, fontFace: F.face, valign: "middle" });
 ```
 
-### 4.4 Red key-finding box (bottom of every substantive content slide)
+### 4.4 Red key-finding box (selective, opt-in emphasis)
 
-This is the **single most important visual signature** of the deepPPT style.
+This is a high-salience device, so its value depends on scarcity.  The default
+for a slide is **no red box**.  Decide whether to use it while planning the
+outline instead of adding it automatically after layout.
 
 ```javascript
 const kfY = 6.55, kfH = 0.65;
@@ -139,12 +141,19 @@ slide.addText(keyFindingText, {
 Rules:
 - Always red bold text on white, inside a 1.5–2 pt red rectangle border.
 - Always centered horizontally across the content width.
-- One sentence — a complete statement that could stand alone as a tweet about the slide.
-- Do **not** skip it on background / methods / results slides.
-- Must be omitted on outline / agenda / table-of-contents slides; those slides
-  are navigation, not argument slides.
-- May also be omitted on: cover, pure figure/image slide with no text,
-  references, thank-you.
+- One sentence that fits on one line at a readable size; never shrink it into a
+  second paragraph.
+- Add it only when all three conditions are true: the page contains a decisive
+  result, section synthesis, recommendation, or final take-home; the sentence
+  adds interpretation not already stated by the action title, chevron, or
+  caption; and the audience materially benefits from a stop-and-remember cue.
+- Omit it on cover, outline / agenda / table-of-contents, routine background,
+  definitions, methods, workflows, architecture, references, pure figure pages,
+  and thank-you slides.
+- Do not repeat the action title in the box.  If the title already carries the
+  conclusion, let the evidence occupy the page and leave the red box off.
+- Avoid two consecutive uses unless both pages carry independent major results.
+  Three or more consecutive bottom key-finding boxes are a layout QA failure.
 
 ### 4.5 Figure and caption pattern
 
@@ -182,8 +191,9 @@ Rules:
 Slide 13.333" × 7.5"
 ├ Title bar area: y = 0.25 .. 1.15  (height 0.90)
 ├ Thin rule:     y = 1.15  (0.025 pt)
-├ Content area:  y = 1.30 .. 6.45  (height 5.15)
-├ Key-finding:   y = 6.55 .. 7.20  (height 0.65)
+├ Content area with key-finding:    y = 1.30 .. 6.40
+├ Content area without key-finding: y = 1.30 .. 7.05
+├ Optional key-finding: y = 6.55 .. 7.20  (height 0.65)
 └ Footer margin: y = 7.20 .. 7.50  (height 0.30, usually empty)
 
 Left margin:  0.35"
@@ -233,8 +243,9 @@ The example decks vary in topic, but their stable formatting pattern is:
   collide with the slide's section header or added subcaption.
 - Blue-outlined boxes are for tables, metrics, callouts, and outline rows, not
   for wrapping source images.
-- The red bottom takeaway box stays separate from evidence figures. It should
-  not touch or frame the image area.
+- When selected, the red bottom takeaway box stays separate from evidence
+  figures. It should not touch or frame the image area. Slides without it may
+  use the released space for evidence or whitespace.
 
 ## 8. Common mistakes (don't do)
 
@@ -250,7 +261,10 @@ The example decks vary in topic, but their stable formatting pattern is:
 - ❌ Decorative icons / clip art
 - ❌ Mixing fonts (headlines in Impact, body in Arial, etc.)
 - ❌ Centered body text — body is always left-aligned
-- ❌ Skipping the red key-finding box on substantive content slides
+- ❌ Adding a red key-finding box by default to routine background, method,
+  workflow, architecture, or data-display slides
+- ❌ Repeating the slide title or chevron inside the red key-finding box
+- ❌ Using red key-finding boxes on three or more consecutive slides
 - ❌ Adding a red key-finding box to outline / agenda / table-of-contents slides
 - ❌ Colored keyword inside a sentence (use bold black instead; red is reserved for the key-finding box and the cover occasion label)
 - ❌ Using chart colors as decorative UI colors
