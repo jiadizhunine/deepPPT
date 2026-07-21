@@ -20,7 +20,9 @@ of runs of three or more consecutive red boxes.
 
 Deck-wide sequence checks must follow the slide order declared in
 `ppt/presentation.xml`; never infer presentation order from `slideN.xml` file
-names.
+names. Resolve relationship targets with the shared OPC resolver; root-absolute
+targets such as `/ppt/slides/slide1.xml` are valid package paths and must not be
+assembled with string concatenation.
 
 ## Required verification
 

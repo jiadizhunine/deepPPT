@@ -16,7 +16,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.3-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-v0.1.4-blue" alt="Version">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/platform-Codex%20%7C%20Claude_Code%20%7C%20OpenClaw-purple" alt="Platform">
   <img src="https://img.shields.io/badge/output-PPTX-orange" alt="Output">
