@@ -17,6 +17,7 @@ from check_pptx import (  # noqa: E402
     TRANSITIONAL_DOCUMENT_REL_NS,
     check_pptx,
 )
+from extract_pptx_text import extract_slides, normalize_slide_target  # noqa: E402
 from normalize_pptx import normalize_package  # noqa: E402
 from qa_layout import (  # noqa: E402
     Shape,
@@ -62,12 +63,13 @@ def presentation_xml(
 def presentation_rels(
     extra: str = "",
     slide_type: str = f"{TRANSITIONAL_DOCUMENT_REL_NS}/slide",
+    slide_target: str = "slides/slide1.xml",
 ) -> bytes:
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1"
     Type="{slide_type}"
-    Target="slides/slide1.xml"/>
+    Target="{slide_target}"/>
   {extra}
 </Relationships>
 """.encode()
@@ -81,6 +83,7 @@ def write_minimal_pptx(
     root_relationships: bytes = ROOT_RELS,
     presentation: bytes | None = None,
     slide_relationship_type: str = f"{TRANSITIONAL_DOCUMENT_REL_NS}/slide",
+    slide_target: str = "slides/slide1.xml",
 ) -> None:
     members = {
         "[Content_Types].xml": CONTENT_TYPES,
@@ -89,6 +92,7 @@ def write_minimal_pptx(
         "ppt/_rels/presentation.xml.rels": presentation_rels(
             extra_relationship,
             slide_relationship_type,
+            slide_target,
         ),
         "ppt/slides/slide1.xml": SLIDE,
     }
@@ -131,6 +135,7 @@ def write_reordered_qa_pptx(
     key_findings_by_file: tuple[bool, ...],
     presentation_order: tuple[int, ...],
     relationship_namespace: str = TRANSITIONAL_DOCUMENT_REL_NS,
+    slide_target_template: str = "slides/slide{slide_file}.xml",
 ) -> None:
     slide_ids = "".join(
         f'<p:sldId id="{255 + index}" r:id="rId{slide_file}"/>'
@@ -147,7 +152,7 @@ def write_reordered_qa_pptx(
         f"""
   <Relationship Id="rId{slide_file}"
     Type="{relationship_namespace}/slide"
-    Target="slides/slide{slide_file}.xml"/>
+    Target="{slide_target_template.format(slide_file=slide_file)}"/>
 """
         for slide_file in range(1, len(key_findings_by_file) + 1)
     )
@@ -264,6 +269,15 @@ class PackageCheckerTests(unittest.TestCase):
                     relationship_namespace=STRICT_DOCUMENT_REL_NS
                 ),
                 slide_relationship_type=f"{STRICT_DOCUMENT_REL_NS}/slide",
+            )
+            self.assertEqual(check_pptx(path), [])
+
+    def test_accepts_root_absolute_slide_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "root-absolute.pptx"
+            write_minimal_pptx(
+                path,
+                slide_target="/ppt/slides/slide1.xml",
             )
             self.assertEqual(check_pptx(path), [])
 
@@ -516,6 +530,30 @@ class LayoutQaTests(unittest.TestCase):
             )
             findings = check_deck(path, min_chevron_gap=0.20)
             self.assertFalse(any("consecutive slides" in item for item in findings))
+
+    def test_supports_root_absolute_targets_in_order_consumers(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "root-absolute-reordered.pptx"
+            write_reordered_qa_pptx(
+                path,
+                key_findings_by_file=(True, False, True, True),
+                presentation_order=(1, 3, 4, 2),
+                slide_target_template="/ppt/slides/slide{slide_file}.xml",
+            )
+
+            slides = extract_slides(path)
+            self.assertEqual(
+                [slide["name"] for slide in slides],
+                ["slide1.xml", "slide3.xml", "slide4.xml", "slide2.xml"],
+            )
+            findings = check_deck(path, min_chevron_gap=0.20)
+            self.assertTrue(
+                any("slides 1-3" in item and "3 consecutive" in item for item in findings)
+            )
+
+    def test_rejects_slide_target_outside_slide_directory(self) -> None:
+        with self.assertRaisesRegex(ValueError, "resolves outside ppt/slides/"):
+            normalize_slide_target("/ppt/media/image1.png")
 
     def test_rejects_unresolvable_presentation_order(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

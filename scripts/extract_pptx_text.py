@@ -8,7 +8,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import posixpath
 import re
 import sys
 import zipfile
@@ -16,6 +15,7 @@ from pathlib import Path
 
 from defusedxml import ElementTree as ET
 
+from check_pptx import resolve_internal_target
 from safe_zip import validate_members
 
 
@@ -156,10 +156,15 @@ def local_name(tag: str) -> str:
 
 
 def normalize_slide_target(target: str) -> str:
-    normalized = posixpath.normpath(posixpath.join("ppt", target))
-    if not normalized.startswith("ppt/slides/"):
-        normalized = posixpath.normpath(posixpath.join("ppt/slides", target))
-    return normalized.removeprefix("ppt/slides/")
+    resolved, error = resolve_internal_target("ppt/presentation.xml", target)
+    if error:
+        raise ValueError(f"invalid slide relationship target {target!r}: {error}")
+    prefix = "ppt/slides/"
+    if not resolved.startswith(prefix):
+        raise ValueError(
+            f"slide relationship target {target!r} resolves outside {prefix}: {resolved}"
+        )
+    return resolved.removeprefix(prefix)
 
 
 def extract_slide_paragraphs(xml: bytes) -> list[str]:
