@@ -136,6 +136,10 @@ def write_reordered_qa_pptx(
     presentation_order: tuple[int, ...],
     relationship_namespace: str = TRANSITIONAL_DOCUMENT_REL_NS,
     slide_target_template: str = "slides/slide{slide_file}.xml",
+    slide_relationship_type: str | None = None,
+    slide_target_mode: str | None = None,
+    extra_relationships: str = "",
+    extra_members: dict[str, bytes] | None = None,
 ) -> None:
     slide_ids = "".join(
         f'<p:sldId id="{255 + index}" r:id="rId{slide_file}"/>'
@@ -148,17 +152,20 @@ def write_reordered_qa_pptx(
   <p:sldIdLst>{slide_ids}</p:sldIdLst>
 </p:presentation>
 """.encode()
+    relationship_type = slide_relationship_type or f"{relationship_namespace}/slide"
+    target_mode = f' TargetMode="{slide_target_mode}"' if slide_target_mode else ""
     relationships = "".join(
         f"""
   <Relationship Id="rId{slide_file}"
-    Type="{relationship_namespace}/slide"
-    Target="{slide_target_template.format(slide_file=slide_file)}"/>
+    Type="{relationship_type}"
+    Target="{slide_target_template.format(slide_file=slide_file)}"{target_mode}/>
 """
         for slide_file in range(1, len(key_findings_by_file) + 1)
     )
     presentation_relationships = f"""<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 {relationships}
+{extra_relationships}
 </Relationships>
 """.encode()
     members = {
@@ -173,6 +180,7 @@ def write_reordered_qa_pptx(
             for index, has_key_finding in enumerate(key_findings_by_file, start=1)
         }
     )
+    members.update(extra_members or {})
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
         for name, payload in members.items():
             archive.writestr(name, payload)
@@ -551,9 +559,125 @@ class LayoutQaTests(unittest.TestCase):
                 any("slides 1-3" in item and "3 consecutive" in item for item in findings)
             )
 
+    def test_ignores_unreferenced_slide_relationships(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "orphan-relationship.pptx"
+            write_reordered_qa_pptx(
+                path,
+                key_findings_by_file=(True, False, True, True),
+                presentation_order=(1, 3, 4, 2),
+                extra_relationships=f"""
+  <Relationship Id="rId99"
+    Type="{TRANSITIONAL_DOCUMENT_REL_NS}/slide"
+    Target="/ppt/orphans/unused-slide.xml"/>
+""",
+                extra_members={"ppt/orphans/unused-slide.xml": SLIDE},
+            )
+
+            self.assertEqual(check_pptx(path), [])
+            slides = extract_slides(path)
+            self.assertEqual(
+                [slide["name"] for slide in slides],
+                ["slide1.xml", "slide3.xml", "slide4.xml", "slide2.xml"],
+            )
+            findings = check_deck(path, min_chevron_gap=0.20)
+            self.assertTrue(
+                any("slides 1-3" in item and "3 consecutive" in item for item in findings)
+            )
+
     def test_rejects_slide_target_outside_slide_directory(self) -> None:
         with self.assertRaisesRegex(ValueError, "resolves outside ppt/slides/"):
             normalize_slide_target("/ppt/media/image1.png")
+
+    def test_rejects_referenced_slide_target_outside_slide_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "referenced-outside-slides.pptx"
+            write_reordered_qa_pptx(
+                path,
+                key_findings_by_file=(False,),
+                presentation_order=(1,),
+                slide_target_template="/ppt/media/slide{slide_file}.xml",
+            )
+            with self.assertRaisesRegex(
+                ValueError,
+                "invalid slide relationships: rId1 .*resolves outside ppt/slides/",
+            ):
+                check_deck(path, min_chevron_gap=0.20)
+            with self.assertRaisesRegex(
+                ValueError,
+                "invalid slide relationships: rId1 .*resolves outside ppt/slides/",
+            ):
+                extract_slides(path)
+
+    def test_rejects_other_invalid_referenced_relationships(self) -> None:
+        cases = (
+            (
+                "duplicate",
+                {
+                    "extra_relationships": f"""
+  <Relationship Id="rId1"
+    Type="{TRANSITIONAL_DOCUMENT_REL_NS}/slide"
+    Target="slides/slide1.xml"/>
+"""
+                },
+                "duplicate relationship Id",
+            ),
+            (
+                "wrong-type",
+                {
+                    "slide_relationship_type": (
+                        f"{TRANSITIONAL_DOCUMENT_REL_NS}/theme"
+                    )
+                },
+                "relationship is not a slide",
+            ),
+            (
+                "external",
+                {
+                    "slide_target_template": "https://example.org/slide{slide_file}.xml",
+                    "slide_target_mode": "External",
+                },
+                "slide relationship is external",
+            ),
+            (
+                "empty-target",
+                {"slide_target_template": ""},
+                "slide relationship has no Target",
+            ),
+            (
+                "missing-member",
+                {"slide_target_template": "slides/missing{slide_file}.xml"},
+                "slide target does not exist",
+            ),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            for name, overrides, expected in cases:
+                with self.subTest(name=name):
+                    path = Path(temp) / f"{name}.pptx"
+                    write_reordered_qa_pptx(
+                        path,
+                        key_findings_by_file=(False,),
+                        presentation_order=(1,),
+                        **overrides,
+                    )
+                    with self.assertRaisesRegex(ValueError, expected):
+                        check_deck(path, min_chevron_gap=0.20)
+
+    def test_text_extraction_falls_back_only_when_order_is_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "no-declared-order.pptx"
+            write_reordered_qa_pptx(
+                path,
+                key_findings_by_file=(False, False),
+                presentation_order=(),
+            )
+            slides = extract_slides(path)
+            self.assertEqual(
+                [slide["name"] for slide in slides],
+                ["slide1.xml", "slide2.xml"],
+            )
+            with self.assertRaisesRegex(ValueError, "does not define a usable slide order"):
+                check_deck(path, min_chevron_gap=0.20)
 
     def test_rejects_unresolvable_presentation_order(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -565,6 +689,8 @@ class LayoutQaTests(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "missing slide relationships: rId9"):
                 check_deck(path, min_chevron_gap=0.20)
+            with self.assertRaisesRegex(ValueError, "missing slide relationships: rId9"):
+                extract_slides(path)
 
 
 if __name__ == "__main__":
