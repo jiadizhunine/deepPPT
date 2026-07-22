@@ -15,7 +15,7 @@ from pathlib import Path
 
 from defusedxml import ElementTree as ET
 
-from check_pptx import resolve_internal_target
+from check_pptx import PACKAGE_REL_NS, resolve_internal_target
 from safe_zip import validate_members
 
 
@@ -98,31 +98,75 @@ def extract_slides(pptx_path: Path) -> list[dict]:
 def get_slide_order(
     zf: zipfile.ZipFile, *, allow_fallback: bool = True
 ) -> list[tuple[str, bool]]:
-    rels_root = ET.fromstring(zf.read("ppt/_rels/presentation.xml.rels"))
-    rid_to_target = {}
-    for rel in rels_root.iter():
-        if local_name(rel.tag) != "Relationship":
-            continue
-        rel_type = rel.attrib.get("Type", "")
-        target = rel.attrib.get("Target", "")
-        if rel_type in SLIDE_RELATIONSHIP_TYPES and target:
-            rid_to_target[rel.attrib["Id"]] = normalize_slide_target(target)
-
     pres_root = ET.fromstring(zf.read("ppt/presentation.xml"))
-    order = []
-    unresolved = []
+    declared_order: list[tuple[str, bool]] = []
+    unresolved: list[str] = []
     for sld_id in pres_root.iter():
         if local_name(sld_id.tag) != "sldId":
             continue
         rid = relationship_id(sld_id)
-        if not rid or rid not in rid_to_target:
-            unresolved.append(rid or "<missing r:id>")
+        if not rid:
+            unresolved.append("<missing r:id>")
             continue
         hidden = sld_id.attrib.get("show", "1").casefold() in {"0", "false", "off"}
-        order.append((rid_to_target[rid], hidden))
+        declared_order.append((rid, hidden))
 
-    if order and not unresolved:
+    referenced_ids = {rid for rid, _hidden in declared_order}
+    relationships_by_id: dict[str, list[dict[str, str]]] = {}
+    rels_root = ET.fromstring(zf.read("ppt/_rels/presentation.xml.rels"))
+    for rel in rels_root.iter():
+        if rel.tag != f"{{{PACKAGE_REL_NS}}}Relationship":
+            continue
+        rid = rel.attrib.get("Id", "")
+        if rid in referenced_ids:
+            relationships_by_id.setdefault(rid, []).append(dict(rel.attrib))
+
+    members = set(zf.namelist())
+    order: list[tuple[str, bool]] = []
+    invalid: list[str] = []
+    for rid, hidden in declared_order:
+        relationships = relationships_by_id.get(rid, [])
+        if not relationships:
+            unresolved.append(rid)
+            continue
+        if len(relationships) > 1:
+            invalid.append(f"{rid} (duplicate relationship Id)")
+            continue
+
+        relationship = relationships[0]
+        if relationship.get("Type", "") not in SLIDE_RELATIONSHIP_TYPES:
+            invalid.append(f"{rid} (relationship is not a slide)")
+            continue
+        if relationship.get("TargetMode", "").casefold() == "external":
+            invalid.append(f"{rid} (slide relationship is external)")
+            continue
+        target = relationship.get("Target", "")
+        if not target:
+            invalid.append(f"{rid} (slide relationship has no Target)")
+            continue
+        try:
+            slide_file = normalize_slide_target(target)
+        except ValueError as exc:
+            invalid.append(f"{rid} ({exc})")
+            continue
+        if f"ppt/slides/{slide_file}" not in members:
+            invalid.append(f"{rid} (slide target does not exist: {target})")
+            continue
+        order.append((slide_file, hidden))
+
+    if order and not unresolved and not invalid:
         return order
+
+    if unresolved:
+        refs = ", ".join(unresolved)
+        raise ValueError(
+            f"presentation order references missing slide relationships: {refs}"
+        )
+    if invalid:
+        details = "; ".join(invalid)
+        raise ValueError(
+            f"presentation order has invalid slide relationships: {details}"
+        )
 
     slide_files = [
         name.removeprefix("ppt/slides/")
@@ -132,14 +176,10 @@ def get_slide_order(
     if not slide_files:
         return []
     if not allow_fallback:
-        if unresolved:
-            refs = ", ".join(unresolved)
-            raise ValueError(
-                f"presentation order references missing slide relationships: {refs}"
-            )
         raise ValueError("presentation.xml does not define a usable slide order")
 
-    # Text extraction can still inspect malformed decks in package-number order.
+    # Text extraction can inspect legacy decks with no declared order, but it
+    # never silently replaces a declared invalid order with package-number order.
     return [(name, False) for name in sorted(slide_files, key=slide_sort_key)]
 
 

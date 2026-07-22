@@ -22,7 +22,13 @@ Deck-wide sequence checks must follow the slide order declared in
 `ppt/presentation.xml`; never infer presentation order from `slideN.xml` file
 names. Resolve relationship targets with the shared OPC resolver; root-absolute
 targets such as `/ppt/slides/slide1.xml` are valid package paths and must not be
-assembled with string concatenation.
+assembled with string concatenation. Validate only relationships referenced by
+the declared slide order; unused relationship records must not block extraction
+or layout QA.
+
+Before merging or releasing, wait for the configured GitHub automated review on
+the final PR head. A fixed delay is not a review gate: verify the final commit
+has been reviewed and that no actionable review threads remain unresolved.
 
 ## Required verification
 
