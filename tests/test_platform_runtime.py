@@ -290,7 +290,7 @@ class PowerPointRuntimeTests(unittest.TestCase):
             home = Path(temp)
             app = home / "Applications" / "Microsoft PowerPoint.app"
             app.mkdir(parents=True)
-            pptx = home / 'deck "quoted".pptx'
+            pptx = home / "deck O'Brien.pptx"
             pdf = home / "preview" / "deck.pdf"
             pptx.write_bytes(b"pptx")
             pdf.parent.mkdir()
