@@ -2,8 +2,8 @@
 
 This is a focused package checker, not an OOXML schema validator.  It verifies
 ZIP safety and integrity, the core presentation parts, slide references, all
-internal relationship targets, and the element order corrected by
-``normalize_pptx.py``.
+internal relationship targets, content-type override targets, and the package
+issues corrected by ``normalize_pptx.py``.
 
 Usage:
     python scripts/check_pptx.py deck.pptx
@@ -27,6 +27,7 @@ from safe_zip import validate_members
 
 
 PACKAGE_REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
+CONTENT_TYPES_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 PRESENTATION_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
 TRANSITIONAL_DOCUMENT_REL_NS = (
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -41,6 +42,9 @@ OFFICE_DOCUMENT_RELATIONSHIP_TYPES = {
 }
 SLIDE_RELATIONSHIP_TYPES = {
     f"{namespace}/slide" for namespace in DOCUMENT_REL_NAMESPACES
+}
+THEME_RELATIONSHIP_TYPES = {
+    f"{namespace}/theme" for namespace in DOCUMENT_REL_NAMESPACES
 }
 WINDOWS_DRIVE_PATH = re.compile(r"^[A-Za-z]:[\\/]")
 REQUIRED_PARTS = {
@@ -92,13 +96,48 @@ def check_pptx(pptx: Path) -> list[str]:
             for part in sorted(REQUIRED_PARTS - members):
                 findings.append(f"missing required package part: {part}")
 
+            inspect_content_types(archive, members, findings)
             relationships = inspect_relationship_parts(archive, members, findings)
+            inspect_master_theme_ownership(relationships, findings)
             inspect_root_relationship(relationships.get("_rels/.rels", []), findings)
             inspect_presentation(archive, members, relationships, findings)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         findings.append(f"cannot inspect PPTX package: {exc}")
 
     return findings
+
+
+def inspect_content_types(
+    archive: zipfile.ZipFile,
+    members: set[str],
+    findings: list[str],
+) -> None:
+    """Verify that every OPC content-type override names an existing part."""
+
+    name = "[Content_Types].xml"
+    if name not in members:
+        return
+    try:
+        root = ET.fromstring(archive.read(name))
+    except (KeyError, ParseError) as exc:
+        findings.append(f"invalid content-type XML in {name}: {exc}")
+        return
+
+    seen_parts: set[str] = set()
+    for override in root.findall(f"{{{CONTENT_TYPES_NS}}}Override"):
+        part_name = override.get("PartName", "")
+        content_type = override.get("ContentType", "")
+        if not content_type:
+            findings.append(f"content-type override {part_name or '<unknown>'} has no type")
+        resolved, error = resolve_content_type_part_name(part_name)
+        if error:
+            findings.append(f"invalid content-type override {part_name!r}: {error}")
+            continue
+        if resolved in seen_parts:
+            findings.append(f"duplicate content-type override for /{resolved}")
+        seen_parts.add(resolved)
+        if resolved not in members:
+            findings.append(f"missing content-type override target {resolved}")
 
 
 def inspect_relationship_parts(
@@ -197,6 +236,43 @@ def inspect_root_relationship(
             )
 
 
+def inspect_master_theme_ownership(
+    relationships: dict[str, list[dict[str, str]]],
+    findings: list[str],
+) -> None:
+    """Reject a notes master that reuses a slide master's theme part."""
+
+    slide_themes = referenced_themes(relationships, "ppt/slideMasters/_rels/")
+    notes_themes = referenced_themes(relationships, "ppt/notesMasters/_rels/")
+    for theme in sorted(slide_themes & notes_themes):
+        findings.append(
+            f"notes master shares slide-master theme part {theme}; "
+            "PowerPoint will repair the package"
+        )
+
+
+def referenced_themes(
+    relationships: dict[str, list[dict[str, str]]],
+    prefix: str,
+) -> set[str]:
+    themes: set[str] = set()
+    for rels_name, records in relationships.items():
+        if not rels_name.startswith(prefix):
+            continue
+        source_part = relationship_source_part(rels_name)
+        if not isinstance(source_part, str):
+            continue
+        for record in records:
+            if record.get("Type", "") not in THEME_RELATIONSHIP_TYPES:
+                continue
+            if record.get("TargetMode", "").casefold() == "external":
+                continue
+            resolved, error = resolve_internal_target(source_part, record.get("Target", ""))
+            if error is None:
+                themes.add(resolved)
+    return themes
+
+
 def inspect_presentation(
     archive: zipfile.ZipFile,
     members: set[str],
@@ -293,6 +369,17 @@ def resolve_internal_target(
     if resolved in {"", ".", ".."} or resolved.startswith("../"):
         return "", "target escapes the package root"
     return resolved, None
+
+
+def resolve_content_type_part_name(part_name: str) -> tuple[str, str | None]:
+    """Resolve an OPC Override PartName, which must be package-root absolute."""
+
+    if not part_name.startswith("/"):
+        return "", "PartName must start with /"
+    parsed = urlsplit(part_name)
+    if parsed.query or parsed.fragment:
+        return "", "PartName must not contain a query or fragment"
+    return resolve_internal_target(None, part_name)
 
 
 def external_target_exposes_local_path(target: str) -> bool:

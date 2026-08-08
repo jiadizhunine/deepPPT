@@ -20,12 +20,13 @@ import platform
 import shutil
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
-from libreoffice_runtime import find_libreoffice
+from libreoffice_runtime import find_libreoffice, running_in_wsl
 
-PYTHON_MIN = (3, 12)
-PYTHON_MIN_LABEL = "Python >= 3.12"
+PYTHON_MIN = (3, 11)
+PYTHON_MIN_LABEL = "Python >= 3.11"
 
 
 def main() -> int:
@@ -53,7 +54,8 @@ def build_report() -> dict:
     python_ok = sys.version_info >= PYTHON_MIN
     node_path = shutil.which("node")
     system = platform.system()
-    platform_renderer = platform_native_powerpoint_available(system)
+    wsl = running_in_wsl() if system == "Linux" else False
+    platform_renderer = platform_native_powerpoint_available(system, wsl=wsl)
     libreoffice = libreoffice_executable()
     poppler = shutil.which("pdftoppm")
     markitdown = markitdown_available()
@@ -92,7 +94,7 @@ def build_report() -> dict:
             "detail": pillow["detail"],
         },
         {
-            "name": "markitdown[pptx]",
+            "name": "markitdown[pdf,docx,xlsx,pptx]",
             "ok": markitdown["ok"],
             "detail": markitdown["detail"],
         },
@@ -130,12 +132,19 @@ def build_report() -> dict:
     ]
 
     full_power = generation_core + platform_native + python_qa_packages + rendering_resilience
+    native_powerpoint_fidelity_ok = (
+        system in {"Darwin", "Windows"}
+        and platform_renderer["ok"]
+        and all(item["ok"] for item in full_power)
+    )
 
     return {
         "platform": {
             "system": platform.system(),
             "release": platform.release(),
             "python": platform.python_version(),
+            "environment": "wsl" if wsl else "native",
+            "wsl": wsl,
         },
         "generation_core": generation_core,
         "platform_native_renderer": platform_native,
@@ -143,12 +152,14 @@ def build_report() -> dict:
         "rendering_resilience": rendering_resilience,
         "full_power": full_power,
         "full_power_ok": all(item["ok"] for item in full_power),
+        "native_powerpoint_fidelity_ok": native_powerpoint_fidelity_ok,
         "notes": [
             "deepPPT should be run only when full_power_ok is true for final PPT generation.",
             "Final visual sign-off also requires a vision-capable reviewer in the current agent loop, or explicit human review of the rendered PNG/contact sheet.",
             "Text-only models can run deterministic QA but must not claim final visual quality control by themselves.",
             "Claude Code and other non-Codex runtimes should skip generated intro images and use native shapes/text.",
             "PowerPoint is the fidelity renderer on macOS/Windows; LibreOffice and Poppler are required as resilient QA fallbacks.",
+            "WSL supports generation and deterministic QA, but uses Linux LibreOffice for rendering; run from native Windows PowerShell for PowerPoint fidelity QA.",
         ],
     }
 
@@ -158,29 +169,48 @@ def node_can_resolve(package: str) -> bool:
     if not node_path:
         return False
     env = os.environ.copy()
+    search_paths = []
+    local_modules = Path(__file__).resolve().parents[1] / "node_modules"
+    if local_modules.is_dir():
+        search_paths.append(str(local_modules))
     global_root = npm_global_root()
     if global_root:
-        existing = env.get("NODE_PATH", "")
-        env["NODE_PATH"] = str(global_root) if not existing else str(global_root) + os.pathsep + existing
-    result = subprocess.run(
-        [node_path, "-e", f"require.resolve({json.dumps(package)})"],
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=15,
-    )
+        search_paths.append(str(global_root))
+    if env.get("NODE_PATH"):
+        search_paths.append(env["NODE_PATH"])
+    if search_paths:
+        env["NODE_PATH"] = os.pathsep.join(search_paths)
+    try:
+        result = subprocess.run(
+            [node_path, "-e", f"require.resolve({json.dumps(package)})"],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
     return result.returncode == 0
 
 
 def node_package_detail(package: str) -> str:
-    return "resolvable by node with local/global NODE_PATH" if node_can_resolve(package) else "not resolvable by node"
+    return (
+        "resolvable by node from project, environment, or global modules"
+        if node_can_resolve(package)
+        else "not resolvable by node; run npm install in the deepPPT repository"
+    )
 
 
 def npm_global_root() -> Path | None:
     npm = shutil.which("npm")
     if not npm:
         return None
-    result = subprocess.run([npm, "root", "-g"], capture_output=True, text=True, timeout=15)
+    try:
+        result = subprocess.run(
+            [npm, "root", "-g"], capture_output=True, text=True, timeout=15
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
     if result.returncode != 0:
         return None
     path = Path(result.stdout.strip())
@@ -188,7 +218,23 @@ def npm_global_root() -> Path | None:
 
 
 def has_macos_powerpoint() -> bool:
-    return platform.system() == "Darwin" and Path("/Applications/Microsoft PowerPoint.app").exists()
+    return macos_powerpoint_path() is not None
+
+
+def macos_powerpoint_path() -> Path | None:
+    if platform.system() != "Darwin":
+        return None
+    return next(
+        (
+            path
+            for path in (
+                Path("/Applications/Microsoft PowerPoint.app"),
+                Path.home() / "Applications" / "Microsoft PowerPoint.app",
+            )
+            if path.exists()
+        ),
+        None,
+    )
 
 
 def has_windows_powerpoint_com() -> bool:
@@ -197,17 +243,41 @@ def has_windows_powerpoint_com() -> bool:
     powershell = shutil.which("powershell") or shutil.which("pwsh")
     if not powershell:
         return False
-    result = subprocess.run(
-        [
-            powershell,
-            "-NoProfile",
-            "-Command",
-            'try { $pp = New-Object -ComObject PowerPoint.Application; $pp.Quit(); exit 0 } catch { exit 1 }',
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    command = '''
+$ErrorActionPreference = "Stop"
+$pp = $null
+$exitCode = 1
+try {
+    $pp = New-Object -ComObject PowerPoint.Application
+    $exitCode = 0
+} catch {
+    $exitCode = 1
+} finally {
+    if ($pp -ne $null) {
+        try { $pp.Quit() | Out-Null } finally {
+            [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($pp) | Out-Null
+        }
+    }
+    [GC]::Collect()
+    [GC]::WaitForPendingFinalizers()
+}
+exit $exitCode
+'''
+    try:
+        result = subprocess.run(
+            [
+                powershell,
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                command,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
     return result.returncode == 0
 
 
@@ -228,7 +298,13 @@ def python_module_status(module_name: str, package_name: str | None = None) -> d
 
 def markitdown_available() -> dict:
     try:
-        from markitdown import MarkItDown  # noqa: F401
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore",
+                message="Couldn't find ffmpeg or avconv.*",
+                category=RuntimeWarning,
+            )
+            from markitdown import MarkItDown  # noqa: F401
     except Exception as exc:
         return {
             "ok": False,
@@ -245,18 +321,32 @@ def libreoffice_executable() -> Path | None:
     return find_libreoffice()
 
 
-def platform_native_powerpoint_available(system: str) -> dict:
+def platform_native_powerpoint_available(system: str, *, wsl: bool = False) -> dict:
     if system == "Darwin":
+        powerpoint = macos_powerpoint_path()
         return {
             "name": "macOS Microsoft PowerPoint",
-            "ok": has_macos_powerpoint(),
-            "detail": "/Applications/Microsoft PowerPoint.app",
+            "ok": bool(powerpoint),
+            "detail": (
+                f"installed at {powerpoint}; automation is verified during rendering"
+                if powerpoint
+                else "Microsoft PowerPoint.app not found"
+            ),
         }
     if system == "Windows":
         return {
             "name": "Windows Microsoft PowerPoint COM",
             "ok": has_windows_powerpoint_com(),
             "detail": "PowerPoint desktop automation via PowerShell COM",
+        }
+    if system == "Linux" and wsl:
+        return {
+            "name": "WSL LibreOffice renderer",
+            "ok": bool(libreoffice_executable()),
+            "detail": (
+                "Linux LibreOffice inside WSL; use native Windows PowerShell "
+                "for Microsoft PowerPoint fidelity QA"
+            ),
         }
     return {
         "name": "LibreOffice/soffice",
@@ -286,6 +376,10 @@ def print_report(report: dict) -> None:
         print(format_status(item["ok"], item["name"], item.get("detail", "")))
     print()
     print(f"Full-power status: {'PASS' if report['full_power_ok'] else 'FAIL'}")
+    print(
+        "Native PowerPoint fidelity status: "
+        f"{'PASS' if report['native_powerpoint_fidelity_ok'] else 'NOT AVAILABLE'}"
+    )
     print()
     for note in report["notes"]:
         print(f"Note: {note}")

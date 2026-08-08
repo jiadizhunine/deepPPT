@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "reviewer": "Codex visual review",
+  "reviewer_type": "host-vision",
+  "passed": true,
+  "slides_reviewed": [1, 2],
+  "renderer": "Microsoft PowerPoint",
+  "findings": []
+}

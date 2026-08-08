@@ -154,6 +154,9 @@ Rules:
   conclusion, let the evidence occupy the page and leave the red box off.
 - Avoid two consecutive uses unless both pages carry independent major results.
   Three or more consecutive bottom key-finding boxes are a layout QA failure.
+- Across the whole deck, use no more than `max(1, floor(slide_count / 3))`
+  bottom key-finding boxes. Each use must have a written justification in the
+  deck plan so alternating boxes cannot bypass the scarcity rule.
 
 ### 4.5 Figure and caption pattern
 
@@ -166,7 +169,7 @@ slide.addText("Pilot-scale product line", {
 // Image
 slide.addImage({ path, x, y, w, h });
 // Muted formal caption below. Keep it audience-facing only.
-slide.addText("图2 · 免疫细胞浸润与肠道菌群概念图", {
+slide.addText("图2 · 主要结局的组间比较", {
   x, y: y+h+0.05, w, h: 0.3,
   fontSize: 12, italic: true, color: C.MUTED, align: "center", fontFace: F.face
 });
@@ -227,8 +230,8 @@ Do not simplify it to a single `RULE` colored line.
 The example decks vary in topic, but their stable formatting pattern is:
 
 - Horizontal rules are template elements, not generic borders. They are near
-  full-width segmented strips fading left-to-right. In the lung-cancer defense
-  deck, the cover uses 60 segments at `y ≈ 1.30"`, and content slides use 60
+  full-width segmented strips fading left-to-right. In the maintained reference
+  geometry, the cover uses 60 segments at `y ≈ 1.30"`, and content slides use 60
   segments under the title at `y ≈ 1.15"`.
 - Copied or closing slides must not show both the inherited layout hairline and
   the generated segmented rule. If the inherited line cannot be deleted, add a
@@ -241,6 +244,9 @@ The example decks vary in topic, but their stable formatting pattern is:
   with clear vertical separation. If a source chart already contains an
   internal title, lower or shrink the image so the internal title does not
   collide with the slide's section header or added subcaption.
+- Give maintained title, chevron, card-body, and key-finding text boxes the
+  semantic object names documented in `pptxgenjs.md`. Size the text box for the
+  authored font instead of relying on renderer-specific automatic shrinking.
 - Blue-outlined boxes are for tables, metrics, callouts, and outline rows, not
   for wrapping source images.
 - When selected, the red bottom takeaway box stays separate from evidence
@@ -265,6 +271,7 @@ The example decks vary in topic, but their stable formatting pattern is:
   workflow, architecture, or data-display slides
 - ❌ Repeating the slide title or chevron inside the red key-finding box
 - ❌ Using red key-finding boxes on three or more consecutive slides
+- ❌ Using bottom red key-finding boxes on more than one third of the deck
 - ❌ Adding a red key-finding box to outline / agenda / table-of-contents slides
 - ❌ Colored keyword inside a sentence (use bold black instead; red is reserved for the key-finding box and the cover occasion label)
 - ❌ Using chart colors as decorative UI colors

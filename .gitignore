@@ -1,6 +1,12 @@
 __pycache__/
 .venv/
+node_modules/
+.deepppt/
 *.pyc
+*.egg-info/
+.pytest_cache/
+build/
+dist/
 .DS_Store
 *.swp
 ~$*.pptx

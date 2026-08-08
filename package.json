@@ -1,0 +1,17 @@
+{
+  "name": "deepppt-agent",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Pinned JavaScript runtime dependencies for deepPPT deck generation",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build:examples": "node references/example_pptx/build_deepppt_examples.js",
+    "check:image-policy": "node --require ./scripts/image_size_policy.cjs -e \"const s=require('image-size');try{s(Buffer.from([0x69,0x63,0x6e,0x73,0,0,0,8]));process.exit(1)}catch(e){if(!String(e).includes('disabled file type: icns'))throw e}\"",
+    "check:syntax": "node --check references/example_pptx/build_deepppt_examples.js"
+  },
+  "dependencies": {
+    "pptxgenjs": "4.0.1"
+  }
+}

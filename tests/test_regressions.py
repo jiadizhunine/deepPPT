@@ -13,6 +13,7 @@ SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 from check_pptx import (  # noqa: E402
+    PACKAGE_REL_NS,
     STRICT_DOCUMENT_REL_NS,
     TRANSITIONAL_DOCUMENT_REL_NS,
     check_pptx,
@@ -24,7 +25,11 @@ from qa_layout import (  # noqa: E402
     check_deck,
     check_forbidden_text,
     check_key_finding_frequency,
+    check_outline_slides,
+    check_semantic_text_capacity,
+    check_shape_bounds,
     check_template_rules,
+    check_title_system,
 )
 from safe_zip import ArchiveLimits, safe_extractall, validate_members  # noqa: E402
 
@@ -84,9 +89,10 @@ def write_minimal_pptx(
     presentation: bytes | None = None,
     slide_relationship_type: str = f"{TRANSITIONAL_DOCUMENT_REL_NS}/slide",
     slide_target: str = "slides/slide1.xml",
+    content_types: bytes = CONTENT_TYPES,
 ) -> None:
     members = {
-        "[Content_Types].xml": CONTENT_TYPES,
+        "[Content_Types].xml": content_types,
         "_rels/.rels": root_relationships,
         "ppt/presentation.xml": presentation or presentation_xml(notes_after_slides),
         "ppt/_rels/presentation.xml.rels": presentation_rels(
@@ -184,6 +190,31 @@ def write_reordered_qa_pptx(
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
         for name, payload in members.items():
             archive.writestr(name, payload)
+
+
+def write_shared_master_theme_pptx(path: Path) -> None:
+    write_minimal_pptx(path)
+    theme_relationship = f"""<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="{PACKAGE_REL_NS}">
+  <Relationship Id="rId1"
+    Type="{TRANSITIONAL_DOCUMENT_REL_NS}/theme"
+    Target="../theme/theme1.xml"/>
+</Relationships>
+""".encode()
+    extra_members = {
+        "ppt/slideMasters/slideMaster1.xml": b"<master/>",
+        "ppt/slideMasters/_rels/slideMaster1.xml.rels": theme_relationship,
+        "ppt/notesMasters/notesMaster1.xml": b"<notesMaster/>",
+        "ppt/notesMasters/_rels/notesMaster1.xml.rels": theme_relationship,
+        "ppt/theme/theme1.xml": b"<theme/>",
+    }
+    rewritten = path.with_name(f"{path.stem}-with-theme.pptx")
+    with zipfile.ZipFile(path) as source, zipfile.ZipFile(rewritten, "w") as target:
+        for info in source.infolist():
+            target.writestr(info, source.read(info))
+        for name, payload in extra_members.items():
+            target.writestr(name, payload)
+    rewritten.replace(path)
 
 
 class SafeZipTests(unittest.TestCase):
@@ -300,6 +331,28 @@ class PackageCheckerTests(unittest.TestCase):
                         target.writestr(info, source.read(info))
             findings = check_pptx(rewritten)
             self.assertTrue(any("[Content_Types].xml" in item for item in findings))
+
+    def test_rejects_missing_content_type_override_target(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "dangling-content-type.pptx"
+            content_types = b"""<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Override PartName="/ppt/slides/missing.xml"
+    ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
+</Types>
+"""
+            write_minimal_pptx(path, content_types=content_types)
+            findings = check_pptx(path)
+            self.assertTrue(
+                any("missing content-type override target" in item for item in findings)
+            )
+
+    def test_rejects_notes_master_sharing_slide_master_theme(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "shared-master-theme.pptx"
+            write_shared_master_theme_pptx(path)
+            findings = check_pptx(path)
+            self.assertTrue(any("shares slide-master theme" in item for item in findings))
 
     def test_rejects_missing_internal_relationship_target(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -457,24 +510,78 @@ class NormalizerTests(unittest.TestCase):
             self.assertEqual(check_pptx(path), [])
             self.assertFalse(normalize_package(path, path))
 
+    def test_removes_dangling_content_type_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "dangling-content-type.pptx"
+            content_types = b"""<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Override PartName="/ppt/slides/missing.xml"
+    ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
+</Types>
+"""
+            write_minimal_pptx(path, content_types=content_types)
+            self.assertTrue(normalize_package(path, path))
+            self.assertEqual(check_pptx(path), [])
+            self.assertFalse(normalize_package(path, path))
+
+    def test_gives_notes_master_an_independent_theme(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "shared-master-theme.pptx"
+            write_shared_master_theme_pptx(path)
+            self.assertTrue(normalize_package(path, path))
+            self.assertEqual(check_pptx(path), [])
+            with zipfile.ZipFile(path) as archive:
+                self.assertIn("ppt/theme/theme2.xml", archive.namelist())
+                notes_rels = archive.read(
+                    "ppt/notesMasters/_rels/notesMaster1.xml.rels"
+                )
+                self.assertIn(b"../theme/theme2.xml", notes_rels)
+            self.assertFalse(normalize_package(path, path))
+
 
 class LayoutQaTests(unittest.TestCase):
     @staticmethod
-    def shape(name: str, text: str = "") -> Shape:
+    def shape(
+        name: str,
+        text: str = "",
+        *,
+        x: float = 0.0,
+        fill: str | None = None,
+    ) -> Shape:
         return Shape(
             slide=1,
             kind="sp",
             name=name,
             text=text,
-            x=0.0,
+            x=x,
             y=1.1,
             w=0.2,
             h=0.02,
+            fill=fill,
         )
 
     def test_accepts_sixty_segment_rule_pieces(self) -> None:
-        shapes = [self.shape(f"Segmented Template Rule {index}") for index in range(60)]
+        shapes = self.template_rule_shapes()
         self.assertEqual(check_template_rules(shapes, 1), [])
+
+    def test_rejects_flat_segmented_rule(self) -> None:
+        findings = check_template_rules(self.template_rule_shapes(flat=True), 1)
+        self.assertTrue(any("dark navy to near-white" in item for item in findings))
+
+    @classmethod
+    def template_rule_shapes(cls, *, flat: bool = False) -> list[Shape]:
+        shapes = []
+        for index in range(60):
+            channel = 31 if flat else round(31 + (255 - 31) * index / 59)
+            color = f"{channel:02X}{channel:02X}{channel:02X}"
+            shapes.append(
+                cls.shape(
+                    f"Segmented Template Rule {index + 1:02d}",
+                    x=index * 0.205,
+                    fill=color,
+                )
+            )
+        return shapes
 
     def test_rejects_missing_segmented_rule(self) -> None:
         findings = check_template_rules([], 1)
@@ -483,6 +590,110 @@ class LayoutQaTests(unittest.TestCase):
     def test_forbidden_text_is_case_insensitive(self) -> None:
         findings = check_forbidden_text([self.shape("caption", "AI-GENERATED")])
         self.assertTrue(any("forbidden visible text" in item for item in findings))
+
+    def test_rejects_shape_outside_slide_canvas(self) -> None:
+        shape = self.shape("overflow", "outside")
+        shape.x = 12.9
+        shape.w = 0.6
+        findings = check_shape_bounds([shape])
+        self.assertTrue(any("outside the 16:9 slide canvas" in item for item in findings))
+
+    def test_rejects_missing_title_markers(self) -> None:
+        shapes = self.template_rule_shapes()
+        shapes.append(
+            Shape(
+                slide=1,
+                kind="sp",
+                name="DeepPPT Slide Title",
+                text="Title",
+                x=0.95,
+                y=0.25,
+                w=11.9,
+                h=0.85,
+            )
+        )
+        findings = check_title_system(shapes, 1)
+        self.assertTrue(any("exactly two title markers" in item for item in findings))
+
+    def test_accepts_legacy_geometric_title_system(self) -> None:
+        shapes = self.template_rule_shapes()
+        shapes.extend(
+            [
+                Shape(
+                    slide=1,
+                    kind="sp",
+                    name="Shape 0",
+                    text="",
+                    x=0.35,
+                    y=0.40,
+                    w=0.18,
+                    h=0.42,
+                    fill="1F3864",
+                ),
+                Shape(
+                    slide=1,
+                    kind="sp",
+                    name="Shape 1",
+                    text="",
+                    x=0.62,
+                    y=0.40,
+                    w=0.08,
+                    h=0.42,
+                    fill="2E5EAA",
+                ),
+                Shape(
+                    slide=1,
+                    kind="sp",
+                    name="Text 2",
+                    text="Legacy title",
+                    x=0.95,
+                    y=0.25,
+                    w=11.9,
+                    h=0.85,
+                ),
+            ]
+        )
+        self.assertEqual(check_title_system(shapes, 1), [])
+
+    def test_rejects_tight_semantic_card_body(self) -> None:
+        shape = Shape(
+            slide=4,
+            kind="sp",
+            name="DeepPPT Card Body",
+            text="Two blue blocks and a bold black title with clean whitespace",
+            x=3.63,
+            y=2.60,
+            w=1.99,
+            h=0.60,
+            font_size=15,
+            paragraphs=(
+                "Two blue blocks and a bold black title",
+                "with clean whitespace",
+            ),
+        )
+        findings = check_semantic_text_capacity([shape])
+        self.assertTrue(any("enlarge the box or shorten the text" in item for item in findings))
+
+    def test_accepts_readable_semantic_card_body(self) -> None:
+        shape = Shape(
+            slide=4,
+            kind="sp",
+            name="DeepPPT Card Body",
+            text="Short body",
+            x=3.63,
+            y=2.60,
+            w=1.99,
+            h=0.85,
+            font_size=13,
+            paragraphs=("Short body",),
+        )
+        self.assertEqual(check_semantic_text_capacity([shape]), [])
+
+    def test_outline_detection_is_case_insensitive(self) -> None:
+        title = self.shape("title", "AGENDA")
+        title.y = 0.4
+        findings = check_outline_slides([title, self.bottom_key_finding(1)], 1)
+        self.assertTrue(any("outline/agenda" in item for item in findings))
 
     @staticmethod
     def bottom_key_finding(slide: int) -> Shape:
@@ -510,9 +721,25 @@ class LayoutQaTests(unittest.TestCase):
             (2, [self.bottom_key_finding(2)]),
             (3, []),
             (4, [self.bottom_key_finding(4)]),
-            (5, [self.bottom_key_finding(5)]),
+            (5, []),
+            (6, []),
+            (7, [self.bottom_key_finding(7)]),
+            (8, []),
+            (9, []),
+            (10, []),
         ]
         self.assertEqual(check_key_finding_frequency(slides), [])
+
+    def test_rejects_nonconsecutive_key_finding_overuse(self) -> None:
+        slides = [
+            (1, [self.bottom_key_finding(1)]),
+            (2, []),
+            (3, [self.bottom_key_finding(3)]),
+            (4, []),
+            (5, []),
+        ]
+        findings = check_key_finding_frequency(slides)
+        self.assertTrue(any("appear on 2 of 5 slides" in item for item in findings))
 
     def test_uses_presentation_order_for_consecutive_key_findings(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -1,6 +1,11 @@
+require("../../scripts/image_size_policy.cjs");
 const pptxgen = require("pptxgenjs");
+const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
+
+const OUTPUT_DIR = path.resolve(process.env.DEEPPPT_OUTPUT_DIR || __dirname);
+fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
 const C = {
   NAVY: "1F3864",
@@ -48,7 +53,14 @@ function font(lang) {
 
 async function writeNormalized(pres, fileName) {
   await pres.writeFile({ fileName });
-  const python = process.env.DEEPPPT_PYTHON || (process.platform === "win32" ? "python" : "python3");
+  const repositoryRoot = path.resolve(__dirname, "../..");
+  const virtualenvPython = process.platform === "win32"
+    ? path.join(repositoryRoot, ".venv", "Scripts", "python.exe")
+    : path.join(repositoryRoot, ".venv", "bin", "python");
+  const python = process.env.DEEPPPT_PYTHON
+    || (fs.existsSync(virtualenvPython)
+      ? virtualenvPython
+      : (process.platform === "win32" ? "python" : "python3"));
   const normalizer = path.resolve(__dirname, "../../scripts/normalize_pptx.py");
   const result = spawnSync(python, [normalizer, path.resolve(process.cwd(), fileName)], {
     stdio: "inherit",
@@ -82,13 +94,23 @@ function contentGradientRule(slide) {
 }
 
 function titleBar(slide, title, lang) {
+  const titleSize = 28;
   slide.background = { color: C.BODYBG };
-  slide.addShape("rect", { x: 0.35, y: 0.40, w: 0.18, h: 0.42, fill: { color: C.NAVY }, line: { color: C.NAVY } });
-  slide.addShape("rect", { x: 0.62, y: 0.40, w: 0.08, h: 0.42, fill: { color: C.BLUE }, line: { color: C.BLUE } });
+  slide.addShape("rect", {
+    x: 0.35, y: 0.40, w: 0.18, h: 0.42,
+    objectName: "DeepPPT Title Marker Primary",
+    fill: { color: C.NAVY }, line: { color: C.NAVY },
+  });
+  slide.addShape("rect", {
+    x: 0.62, y: 0.40, w: 0.08, h: 0.42,
+    objectName: "DeepPPT Title Marker Secondary",
+    fill: { color: C.BLUE }, line: { color: C.BLUE },
+  });
   slide.addText(title, {
     x: 0.95, y: 0.25, w: 11.9, h: 0.85,
-    fontFace: font(lang), fontSize: 32, bold: true, color: C.BLACK,
-    margin: 0, breakLine: false, fit: "shrink", valign: "mid",
+    objectName: "DeepPPT Slide Title",
+    fontFace: font(lang), fontSize: titleSize, bold: true, color: C.BLACK,
+    margin: 0, breakLine: false, valign: "mid",
   });
   contentGradientRule(slide);
 }
@@ -96,6 +118,7 @@ function titleBar(slide, title, lang) {
 function footer(slide, n, total, lang) {
   slide.addText(`${n} / ${total}`, {
     x: 12.10, y: 7.18, w: 0.9, h: 0.18,
+    objectName: "DeepPPT Slide Number",
     fontFace: font(lang), fontSize: 8, color: C.MUTED, align: "right",
     margin: 0,
   });
@@ -104,8 +127,9 @@ function footer(slide, n, total, lang) {
 function chevron(slide, text, y, lang, size = 24) {
   slide.addText(`▸ ${text}`, {
     x: 0.45, y, w: 12.45, h: 0.55,
+    objectName: "DeepPPT Chevron",
     fontFace: font(lang), fontSize: size, bold: true, color: C.NAVY,
-    margin: 0, fit: "shrink",
+    margin: 0,
   });
 }
 
@@ -113,10 +137,12 @@ function keyFindingIfNeeded(slide, text, lang) {
   if (!text) return false;
   slide.addShape("rect", {
     x: 0.50, y: 6.55, w: 12.333, h: 0.65,
+    objectName: "DeepPPT Key Finding Frame",
     fill: { color: C.BODYBG }, line: { color: C.RED, width: 1.75 },
   });
   slide.addText(text, {
     x: 0.60, y: 6.58, w: 12.133, h: 0.58,
+    objectName: "DeepPPT Key Finding Text",
     fontFace: font(lang), fontSize: lang === "zh" ? 21 : 19,
     bold: true, color: C.RED, align: "center", valign: "mid",
     margin: 0.02, fit: "shrink",
@@ -127,14 +153,20 @@ function keyFindingIfNeeded(slide, text, lang) {
 function card(slide, x, y, w, h, title, body, lang, opts = {}) {
   const fill = opts.fill || C.PANEL;
   const line = opts.line || C.BLUE;
-  slide.addShape("rect", { x, y, w, h, fill: { color: fill }, line: { color: line, width: 1.1 } });
+  slide.addShape("rect", {
+    x, y, w, h,
+    objectName: "DeepPPT Card Frame",
+    fill: { color: fill }, line: { color: line, width: 1.1 },
+  });
   slide.addText(title, {
     x: x + 0.12, y: y + 0.12, w: w - 0.24, h: 0.35,
+    objectName: "DeepPPT Card Title",
     fontFace: font(lang), fontSize: opts.titleSize || 15, bold: true,
     color: opts.titleColor || C.NAVY, align: "center", margin: 0, fit: "shrink",
   });
   slide.addText(body, {
     x: x + 0.18, y: y + 0.55, w: w - 0.36, h: h - 0.70,
+    objectName: "DeepPPT Card Body",
     fontFace: font(lang), fontSize: opts.bodySize || 15,
     color: opts.bodyColor || C.BLACK, align: opts.align || "left",
     valign: "mid", margin: 0.02, fit: "shrink",
@@ -250,10 +282,11 @@ function grammar(pres, lang, copy, total) {
   const slide = pres.addSlide();
   titleBar(slide, copy.title, lang);
   chevron(slide, copy.chevron, 1.35, lang);
-  card(slide, 0.75, 2.05, 2.35, 1.30, copy.cards[0][0], copy.cards[0][1], lang, { fill: C.PANEL });
-  card(slide, 3.45, 2.05, 2.35, 1.30, copy.cards[1][0], copy.cards[1][1], lang, { fill: C.BODYBG });
-  card(slide, 6.15, 2.05, 2.35, 1.30, copy.cards[2][0], copy.cards[2][1], lang, { fill: C.PANEL });
-  card(slide, 8.85, 2.05, 2.35, 1.30, copy.cards[3][0], copy.cards[3][1], lang, { fill: C.BODYBG });
+  const grammarCardOptions = { bodySize: 13 };
+  card(slide, 0.75, 2.05, 2.35, 1.55, copy.cards[0][0], copy.cards[0][1], lang, { ...grammarCardOptions, fill: C.PANEL });
+  card(slide, 3.45, 2.05, 2.35, 1.55, copy.cards[1][0], copy.cards[1][1], lang, { ...grammarCardOptions, fill: C.BODYBG });
+  card(slide, 6.15, 2.05, 2.35, 1.55, copy.cards[2][0], copy.cards[2][1], lang, { ...grammarCardOptions, fill: C.PANEL });
+  card(slide, 8.85, 2.05, 2.35, 1.55, copy.cards[3][0], copy.cards[3][1], lang, { ...grammarCardOptions, fill: C.BODYBG });
   slide.addText(copy.demoTitle, {
     x: 0.85, y: 4.05, w: 11.65, h: 0.35,
     fontFace: font(lang), fontSize: 18, bold: true, color: C.NAVY,
@@ -292,7 +325,7 @@ function architecture(pres, lang, copy, total) {
   items.forEach((item, i) => {
     const col = i % 3;
     const rowIdx = Math.floor(i / 3);
-    card(slide, 0.80 + col * 4.15, 2.05 + rowIdx * 1.45, 3.65, 1.02, item[0], item[1], lang, {
+    card(slide, 0.80 + col * 4.15, 2.05 + rowIdx * 1.55, 3.65, 1.20, item[0], item[1], lang, {
       fill: rowIdx === 0 ? C.PANEL : C.BODYBG,
       line: C.BLUE,
       titleSize: 15,
@@ -320,8 +353,8 @@ function buildZh() {
   const pres = presBase("zh");
   cover(pres, "zh", {
     occasion: "GitHub Reference Deck · deepPPT",
-    title: "deepPPT\n科研风格 PowerPoint 生成 Skill",
-    subtitle: "参考模板 · 工作流 · QA 工具链",
+    title: "deepPPT\n科研 PowerPoint Agent 框架",
+    subtitle: "持久化任务 · 可编辑 PPTX · 双重 QA",
     footer: "适用于 Codex / Claude Code / OpenClaw 的本地幻灯片生成",
   }, total);
   agenda(pres, "zh", {
@@ -370,13 +403,13 @@ function buildZh() {
     notes: ["最终生成必须在 macOS / Windows 的完整 Office 环境验证", "红框默认关闭，仅为关键结果、综合判断或最终 take-home 显式启用", "如果模型不能看 PNG 预览，必须交给视觉模型或人工验收"],
   }, total);
   architecture(pres, "zh", {
-    title: "架构 · Skill 文档与确定性脚本分工",
-    chevron: "判断放在文档，脆弱步骤落到脚本，降低跨平台不确定性",
+    title: "架构 · 单一宿主与单一运行时",
+    chevron: "宿主只规划一次；deepPPT 只保存任务状态、执行脆弱步骤和 QA",
     cards: [
-      ["SKILL.md", "触发条件、平台边界、完整 QA loop"],
+      ["AgentFramework", "无内层模型；只管任务、权限、修订与完成门禁"],
+      ["SKILL.md", "接入宿主工作流，不创建第二套规划与上下文"],
       ["style_guide.md", "颜色、字体、标题栏、图注与红框规则"],
       ["slide_patterns.md", "封面、目录、结果、结论页坐标模式"],
-      ["check_env.py", "检查 PowerPoint、LibreOffice、Poppler、Python 包"],
       ["qa_layout.py", "阻断重复横线、目录红框、连续滥用红框、图题过近等问题"],
       ["render_preview.py", "用 PowerPoint 优先渲染，再 fallback 到 LibreOffice"],
     ],
@@ -385,14 +418,14 @@ function buildZh() {
     title: "平台边界 · Codex、Claude Code 与文本模型怎么协作",
     chevron: "能写 PPT 不等于能完成最终视觉验收",
     cards: [
-      ["Codex", "可生成 PPT；有图像工具时可做一张概念引导图"],
-      ["Claude Code / OpenClaw", "可生成与修复 PPT；默认不生成 intro 概念图"],
+      ["Codex", "仅当用户明确要求且宿主有 ImageGen 时，生成 1 张介绍概念图"],
+      ["Claude Code / OpenClaw", "不生成介绍图；使用原图、图表与原生形状"],
       ["文本模型", "可跑确定性 QA；不能单独宣称视觉 QA 完成"],
     ],
     notes: ["PPTX 可以放在 GitHub 作为下载参考；README 里建议配合 PNG 预览图展示", "PowerPoint 是 macOS / Windows 的 fidelity renderer，LibreOffice/Poppler 用于韧性回退"],
     key: "最终发布前，必须同时通过脚本 QA 和渲染视觉复核",
   }, total);
-  return writeNormalized(pres, "deepPPT_intro_zh.pptx");
+  return writeNormalized(pres, path.join(OUTPUT_DIR, "deepPPT_intro_zh.pptx"));
 }
 
 function buildEn() {
@@ -400,8 +433,8 @@ function buildEn() {
   const pres = presBase("en");
   cover(pres, "en", {
     occasion: "GitHub Reference Deck · deepPPT",
-    title: "deepPPT\nResearch-Style PowerPoint Skill",
-    subtitle: "Reusable style system, workflow, and QA tools",
+    title: "deepPPT\nResearch PowerPoint Agent Framework",
+    subtitle: "Durable tasks, editable PPTX, and dual QA gates",
     footer: "For local slide generation with Codex, Claude Code, and other agents",
   }, total);
   agenda(pres, "en", {
@@ -416,8 +449,8 @@ function buildEn() {
     ],
   }, total);
   problem(pres, "en", {
-    title: "Positioning · Stable Style and QA for Research Decks",
-    chevron: "deepPPT focuses on quality consistency after a deck can already be generated",
+    title: "Positioning · Stable Research Deck Style and QA",
+    chevron: "deepPPT standardizes quality after PPTX generation",
     leftTitle: "Generic generation",
     leftLines: ["Layouts drift between runs", "Image frames, provenance labels, and random decorations creep in", "Many visual defects appear only after opening PowerPoint"],
     rightTitle: "deepPPT approach",
@@ -425,8 +458,8 @@ function buildEn() {
     key: "deepPPT combines academic narrative design with executable slide QA",
   }, total);
   grammar(pres, "en", {
-    title: "Visual Grammar · A Concrete Reference-Derived Format",
-    chevron: "Segmented rules, title bars, evidence regions, and selective conclusion boxes define the deck identity",
+    title: "Visual Grammar · Reference-Derived Format",
+    chevron: "A concrete visual grammar creates a stable deck identity",
     cards: [
       ["Segmented rule", "Navy-to-white gradient\nnot a flat pale line"],
       ["Title bar", "Two blue blocks + bold black title\nwith clean whitespace"],
@@ -450,29 +483,29 @@ function buildEn() {
     notes: ["Final decks should be rendered on the target macOS or Windows Office environment", "Red boxes default to off and are enabled only for decisive results, synthesis, or a final take-home", "If the model cannot inspect PNG previews, hand off visual sign-off to a vision model or a human"],
   }, total);
   architecture(pres, "en", {
-    title: "Architecture · Documents for Judgment, Scripts for Fragile Steps",
-    chevron: "deepPPT separates style decisions from deterministic validation",
+    title: "Architecture · Host and Runtime",
+    chevron: "The host plans once; deepPPT stores state and runs deterministic QA",
     cards: [
-      ["SKILL.md", "Triggers, platform boundaries, and the QA loop"],
+      ["AgentFramework", "No inner model; only task state, permissions, revisions, and gates"],
+      ["SKILL.md", "Connects the host workflow without a second plan or context"],
       ["style_guide.md", "Color, typography, title bar, captions, and red box rules"],
       ["slide_patterns.md", "Coordinates for cover, outline, result, and closing slides"],
-      ["check_env.py", "Checks PowerPoint, LibreOffice, Poppler, and Python packages"],
       ["qa_layout.py", "Blocks duplicate rules, outline red boxes, red-box overuse, tight figure titles"],
       ["render_preview.py", "Renders with PowerPoint first and LibreOffice fallback"],
     ],
   }, total);
   platform(pres, "en", {
-    title: "Platform Boundary · Codex, Claude Code, and Text-Only Models",
-    chevron: "Being able to build a PPTX is not the same as being able to visually sign it off",
+    title: "Platform Boundary · Agent Capabilities",
+    chevron: "Building a PPTX is not final visual sign-off",
     cards: [
-      ["Codex", "Can generate decks; may create one concept image when image tools are available"],
-      ["Claude Code / OpenClaw", "Can generate and repair decks; skip generated intro images by default"],
+      ["Codex", "One intro concept image only after an explicit user request and available ImageGen"],
+      ["Claude Code / OpenClaw", "No generated intro image; use supplied figures, charts, and native shapes"],
       ["Text-only models", "Can run deterministic QA; cannot claim final visual QA alone"],
     ],
     notes: ["PPTX files are suitable as downloadable GitHub references; README should show PNG previews", "PowerPoint is the fidelity renderer on macOS / Windows, with LibreOffice and Poppler as resilient fallbacks"],
     key: "A public example deck should pass both structural QA and rendered visual review",
   }, total);
-  return writeNormalized(pres, "deepPPT_intro_en.pptx");
+  return writeNormalized(pres, path.join(OUTPUT_DIR, "deepPPT_intro_en.pptx"));
 }
 
 Promise.all([buildZh(), buildEn()]).then(() => {

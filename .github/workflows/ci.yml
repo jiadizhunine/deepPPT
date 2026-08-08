@@ -9,52 +9,83 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.txt
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
+          cache: npm
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-          npm install --global pptxgenjs@4.0.1
+          python -m pip install -e ".[full]" ruff
+          npm ci
 
       - name: Static and unit checks
         run: |
-          python -m compileall -q scripts tests
+          python -m compileall -q src scripts tests
           python -m unittest discover -s tests -v
+          python -m ruff check src scripts tests
           node --check references/example_pptx/build_deepppt_examples.js
+          npm run check:image-policy
           python scripts/check_env.py --allow-degraded
+
+      - name: Build portable wheel
+        run: |
+          python -m pip wheel . --no-deps --wheel-dir "$RUNNER_TEMP/deepppt-wheel"
+          python - <<'PY'
+          import os
+          import zipfile
+          from pathlib import Path
+
+          wheels = list((Path(os.environ["RUNNER_TEMP"]) / "deepppt-wheel").glob("*.whl"))
+          assert len(wheels) == 1, wheels
+          with zipfile.ZipFile(wheels[0]) as archive:
+              names = archive.namelist()
+          assert any(name.endswith("/share/deepppt/SKILL.md") for name in names), names
+          assert any(name.endswith("/share/deepppt/scripts/check_pptx.py") for name in names), names
+          assert any(name.endswith("/share/deepppt/scripts/image_size_policy.cjs") for name in names), names
+          print(wheels[0])
+          PY
+          WHEEL=$(find "$RUNNER_TEMP/deepppt-wheel" -name '*.whl' -print -quit)
+          python -m pip install --force-reinstall --no-deps "$WHEEL"
+          python -m deepppt.cli --workspace "$RUNNER_TEMP/deepppt-smoke" capabilities --runtime unknown > "$RUNNER_TEMP/deepppt-capabilities.json"
+          python -c "import json, os; report=json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'deepppt-capabilities.json'), encoding='utf-8')); assert '/share/deepppt' in report['home'].replace('\\\\', '/')"
 
       - name: Validate checked-in examples
         run: |
           python scripts/check_pptx.py references/example_pptx/deepPPT_intro_zh.pptx
           python scripts/check_pptx.py references/example_pptx/deepPPT_intro_en.pptx
-          python scripts/extract_pptx_text.py references/example_pptx/deepPPT_intro_zh.pptx --format tsv > "$RUNNER_TEMP/deepppt-zh.tsv"
-          python scripts/extract_pptx_text.py references/example_pptx/deepPPT_intro_en.pptx --format tsv > "$RUNNER_TEMP/deepppt-en.tsv"
           python scripts/qa_layout.py references/example_pptx/deepPPT_intro_zh.pptx
           python scripts/qa_layout.py references/example_pptx/deepPPT_intro_en.pptx
 
       - name: Rebuild examples from source
+        env:
+          DEEPPPT_OUTPUT_DIR: ${{ runner.temp }}/deepppt-build
         run: |
-          mkdir -p "$RUNNER_TEMP/deepppt-build"
-          cd "$RUNNER_TEMP/deepppt-build"
-          python "$GITHUB_WORKSPACE/scripts/run_node_with_deps.py" "$GITHUB_WORKSPACE/references/example_pptx/build_deepppt_examples.js"
-          python "$GITHUB_WORKSPACE/scripts/check_pptx.py" deepPPT_intro_zh.pptx
-          python "$GITHUB_WORKSPACE/scripts/check_pptx.py" deepPPT_intro_en.pptx
-          python "$GITHUB_WORKSPACE/scripts/extract_pptx_text.py" deepPPT_intro_zh.pptx --format tsv > "$RUNNER_TEMP/deepppt-rebuilt-zh.tsv"
-          python "$GITHUB_WORKSPACE/scripts/extract_pptx_text.py" deepPPT_intro_en.pptx --format tsv > "$RUNNER_TEMP/deepppt-rebuilt-en.tsv"
-          python "$GITHUB_WORKSPACE/scripts/qa_layout.py" deepPPT_intro_zh.pptx
-          python "$GITHUB_WORKSPACE/scripts/qa_layout.py" deepPPT_intro_en.pptx
+          python scripts/run_node_with_deps.py references/example_pptx/build_deepppt_examples.js
+          python scripts/check_pptx.py "$DEEPPPT_OUTPUT_DIR/deepPPT_intro_zh.pptx"
+          python scripts/check_pptx.py "$DEEPPPT_OUTPUT_DIR/deepPPT_intro_en.pptx"
+          python scripts/qa_layout.py "$DEEPPPT_OUTPUT_DIR/deepPPT_intro_zh.pptx"
+          python scripts/qa_layout.py "$DEEPPPT_OUTPUT_DIR/deepPPT_intro_en.pptx"

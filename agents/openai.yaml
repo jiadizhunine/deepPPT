@@ -1,8 +1,8 @@
 interface:
   display_name: "deepPPT"
-  short_description: "科研风格中文学术 PowerPoint 生成与 QA"
+  short_description: "可恢复的科研 PowerPoint Agent 框架与 QA"
   brand_color: "#1F3864"
-  default_prompt: "Use $deep-ppt to create a Chinese academic research PowerPoint deck with deepPPT styling and a full visual QA pass."
+  default_prompt: "Use $deep-ppt as the deterministic runtime for this academic PowerPoint task. Remain the sole planner, record one canonical deck plan, pass compact artifact handoffs instead of duplicating conversation context, generate an introduction image only after an explicit user request, require task-scoped permission before Baidu OCR, and complete only after deterministic and rendered visual QA pass."
 
 policy:
   allow_implicit_invocation: true

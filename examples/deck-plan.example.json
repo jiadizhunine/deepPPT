@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "title": "Example academic deck",
+  "narrative": "Move from the research gap to evidence and a restrained conclusion.",
+  "slides": [
+    {
+      "id": "s01",
+      "kind": "cover",
+      "title": "Example academic deck",
+      "source_refs": ["source.pdf#title"],
+      "key_finding": false
+    },
+    {
+      "id": "s02",
+      "kind": "result",
+      "title": "The primary comparison separates the study groups",
+      "claim": "The observed group difference is statistically supported but remains associative.",
+      "evidence": ["Primary result figure and reported test statistic"],
+      "source_refs": ["source.pdf#figure-2", "source.pdf#results-2"],
+      "visual": "Use the supplied result figure without a decorative outer frame.",
+      "key_finding": true,
+      "key_finding_reason": "This is the deck's decisive result and the box adds a bounded interpretation rather than repeating the title.",
+      "speaker_goal": "Explain what the result supports and what it does not establish."
+    }
+  ]
+}

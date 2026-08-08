@@ -23,21 +23,21 @@ s.addText("Journal Club · 2026", {
   fontSize: 28, bold: true, color: C.RED, align: "center", fontFace: F.face
 });
 // Main title — NAVY bold, big
-s.addText("Cellular Survivorship Bias as a Mechanistic\nDriver of Muscle Stem Cell Aging", {
+s.addText("A Reproducible Study of\n[Research Question]", {
   x: 0.5, y: 2.5, w: 12.3, h: 2.0,
   fontSize: 54, bold: true, color: C.NAVY, align: "center", valign: "top", fontFace: F.face
 });
 // Author — NAVY bold
-s.addText("Jengmin Kang et al.", {
+s.addText("[First author] et al.", {
   x: 0.5, y: 4.7, w: 12.3, h: 0.7,
   fontSize: 32, bold: true, color: C.NAVY, align: "center", fontFace: F.face
 });
 // Affiliation + date — BLACK bold
-s.addText("Science 391, 517–521 (29 Jan 2026)", {
+s.addText("[Journal · volume · pages · year]", {
   x: 0.5, y: 5.5, w: 12.3, h: 0.5,
   fontSize: 22, bold: true, color: C.BLACK, align: "center", fontFace: F.face
 });
-s.addText("DOI: 10.1126/science.ads9175", {
+s.addText("DOI: [verified DOI]", {
   x: 0.5, y: 5.95, w: 12.3, h: 0.5,
   fontSize: 22, bold: true, color: C.BLACK, align: "center", fontFace: F.face
 });
@@ -55,16 +55,14 @@ Top-title-bar + one or two blue chevron subheaders + left body / right figure (o
 
 ```javascript
 titleBar(s, "Research background");
-chevron(s, "肌肉干细胞(MuSC)衰老的核心表型：活化迟缓", 1.35);
+chevron(s, "从已知现象收敛到可检验的研究问题", 1.35);
 
 // Left bullets
 s.addText([
-  { text: "骨骼肌再生依赖MuSC", options: { bullet: true, breakLine: true } },
-  { text: "损伤后由静息态 → 激活 → 增殖 → 分化", options: { bullet: true, indentLevel: 1, breakLine: true } },
-  { text: "老年MuSC表现出三个表型：", options: { bullet: true, breakLine: true } },
-  { text: "活化延迟 (Conboy 2005)", options: { bullet: true, indentLevel: 1, breakLine: true } },
-  { text: "再生速度减慢 (Brett 2020)", options: { bullet: true, indentLevel: 1, breakLine: true } },
-  { text: "存活与静息池缩小 (Kang 2024)", options: { bullet: true, indentLevel: 1 } },
+  { text: "已知现象：关键表型在不同实验组间存在差异", options: { bullet: true, breakLine: true } },
+  { text: "证据基础：独立数据与既有研究支持该观察", options: { bullet: true, indentLevel: 1, breakLine: true } },
+  { text: "知识缺口：现有证据尚不能解释差异来源", options: { bullet: true, breakLine: true } },
+  { text: "研究目标：用预先定义的分析检验主要假设", options: { bullet: true, indentLevel: 1 } },
 ], { x: 0.5, y: 2.1, w: 5.9, h: 3.8, fontSize: 18, color: C.BLACK, fontFace: F.face, paraSpaceAfter: 4 });
 
 // Right figure
@@ -90,17 +88,17 @@ numbers, or paper-like figure labels. Save the selected asset under the deck's
 local `assets/` directory, for example `assets/intro-concept.png`.
 Do not write visible captions such as `AI-generated`, model names, tool names,
 or `Source figure extracted`. Use no caption, or a neutral caption such as
-`概念图 · PD-1/PD-L1 免疫治疗与肠-肺免疫轴`.
+`概念图 · 研究对象、干预因素与主要结局`.
 
 ```javascript
 titleBar(s, "Research background");
-chevron(s, "概念框架：从临床分层到微生态机制假设", 1.35);
+chevron(s, "概念框架：从研究问题到可检验机制", 1.35);
 
 // Left narrative: explain the real research question with sourced claims.
 s.addText([
-  { text: "临床分层：PD-L1 TPS 将患者分为阴性、低表达和高表达", options: { bullet: true, breakLine: true } },
-  { text: "微生态假设：肠道菌群可能通过免疫调控影响 PD-1 疗效", options: { bullet: true, breakLine: true } },
-  { text: "本研究问题：三组患者的菌群组成、功能与 ARG 谱是否存在系统差异？", options: { bullet: true } },
+  { text: "研究对象：明确样本、分组与观察窗口", options: { bullet: true, breakLine: true } },
+  { text: "机制假设：说明关键因素如何影响主要结局", options: { bullet: true, breakLine: true } },
+  { text: "研究问题：比较各组的表型、功能与相关证据是否一致", options: { bullet: true } },
 ], { x: 0.55, y: 2.05, w: 5.35, h: 3.65, fontSize: 18, color: C.BLACK, fontFace: F.face, paraSpaceAfter: 7 });
 
 // Right concept image: Codex-generated orientation schematic only. No outer frame.
@@ -109,7 +107,7 @@ s.addImage({
   x: 6.45, y: 2.05, w: 6.05, h: 3.65,
   sizing: { type: "contain", w: 6.05, h: 3.65 }
 });
-figureCaption(s, "概念图 · PD-1/PD-L1 免疫治疗与肠-肺免疫轴", 6.45, 5.75, 6.05);
+figureCaption(s, "概念图 · 研究对象、干预因素与主要结局", 6.45, 5.75, 6.05);
 
 // No key-finding box by default: the action title and concept image already
 // orient the audience.
@@ -124,13 +122,13 @@ key-finding box to outline / agenda / table-of-contents slides.
 
 ```javascript
 titleBar(s, "Outline");
-chevron(s, "从现象到机制，一步步揭示『存活偏倚』逻辑链", 1.35);
+chevron(s, "从研究问题到结论，建立可追踪的证据链", 1.35);
 
 const rows = [
-  ["Fig. 1", "NDRG1 在老年MuSC中显著上调", "转录 + 蛋白层面确认"],
-  ["Fig. 2", "敲除NDRG1可恢复老年MuSC的活化与再生", "表型挽救"],
-  ["Fig. 3", "敲除NDRG1损伤MuSC存活 → 暗示权衡", "揭示 trade-off"],
-  ["Fig. 4", "NDRG1↓ → PI3K-AKT-mTOR↑ → GAlert态", "Rapamycin 模拟/逆转"],
+  ["Fig. 1", "基线数据界定研究问题", "对象与分组"],
+  ["Fig. 2", "主要结果显示组间差异", "核心证据"],
+  ["Fig. 3", "敏感性分析检验结果稳健性", "排除替代解释"],
+  ["Fig. 4", "机制实验支持关键通路", "形成解释闭环"],
 ];
 rows.forEach((r, i) => {
   const y = 2.15 + i*1.05;
@@ -150,23 +148,23 @@ Single figure left and interpretive bullets right.  Add the red box only when
 this is a decision-worthy result and its synthesis is not already the title.
 
 ```javascript
-titleBar(s, "Fig. 1 | NDRG1 在老年MuSC中显著上调");
-chevron(s, "转录组 + 蛋白水平双重验证", 1.35);
+titleBar(s, "Fig. 1 | 主要结局在实验组中显著升高");
+chevron(s, "独立测量与敏感性分析得到一致结果", 1.35);
 
 // Figure on left
 s.addImage({ path: "assets/fig1.jpg", x: 0.5, y: 2.05, w: 7.8, h: 3.8, sizing:{type:"contain", w:7.8, h:3.8} });
-figureCaption(s, "图1 · NDRG1 在老年 MuSC 中显著上调", 0.5, 5.93, 7.8);
+figureCaption(s, "图1 · 主要结局的组间比较", 0.5, 5.93, 7.8);
 
 // Right takeaways
 s.addText("Key observations", { x: 8.6, y: 2.05, w: 4.3, h: 0.45, fontSize: 20, bold: true, color: C.NAVY, fontFace: F.face });
 s.addText([
-  { text: "PCA: Young 与 Old 分离明显", options: { bullet: true, breakLine: true } },
-  { text: "Volcano: NDRG1 上调幅度最大", options: { bullet: true, breakLine: true } },
-  { text: "DESeq counts: Old ≈ 3.5× (***)", options: { bullet: true, breakLine: true } },
-  { text: "IF: Old MuSC NDRG1 CTCF 显著↑", options: { bullet: true } },
+  { text: "Primary analysis: 组间差异方向与假设一致", options: { bullet: true, breakLine: true } },
+  { text: "Effect size: 报告估计值与置信区间", options: { bullet: true, breakLine: true } },
+  { text: "Sensitivity analysis: 更换参数后结论保持稳定", options: { bullet: true, breakLine: true } },
+  { text: "Independent assay: 第二种测量方法得到一致结果", options: { bullet: true } },
 ], { x: 8.6, y: 2.55, w: 4.3, h: 3.4, fontSize: 17, color: C.BLACK, fontFace: F.face, paraSpaceAfter: 6 });
 
-keyFindingIfNeeded(s, "NDRG1 是老年MuSC中与活化/增殖相关基因里变化最大的因子");
+keyFindingIfNeeded(s, "主要结局的组间差异在多种分析设定下保持稳定");
 ```
 
 ---
@@ -176,16 +174,16 @@ keyFindingIfNeeded(s, "NDRG1 是老年MuSC中与活化/增殖相关基因里变�
 Figure full-width + 2–3 short chevron subheaders below.
 
 ```javascript
-titleBar(s, "Fig. 4 | 机制 — NDRG1 ↓ → PI3K-AKT-mTOR ↑ → GAlert");
+titleBar(s, "Fig. 4 | 机制 — 关键因素通过候选通路影响主要结局");
 s.addImage({ path: "assets/fig4.jpg", x: 0.5, y: 1.35, w: 12.333, h: 3.2, sizing:{type:"contain", w:12.333, h:3.2} });
-figureCaption(s, "图4 · NDRG1 调控 PI3K-AKT-mTOR 通路", 0.5, 4.55, 12.333);
+figureCaption(s, "图4 · 候选机制及验证路径", 0.5, 4.55, 12.333);
 
-chevron(s, "转录组 + 蛋白证实 mTOR 通路激活", 4.95, 22);
-s.addText("cKO MuSC 中 p-mTOR/mTOR、p-AKT/AKT 比值升高；GSEA 在 MTORC1 与 PI3K-AKT-mTOR signature 正富集", {
+chevron(s, "多层证据支持候选通路被激活", 4.95, 22);
+s.addText("分子测量、通路分析与功能实验指向同一机制；效应方向与预先提出的假设一致", {
   x: 0.6, y: 5.4, w: 12.1, h: 0.6, fontSize: 16, color: C.BLACK, fontFace: F.face
 });
 
-chevron(s, "Rapamycin 同时逆转活化与存活表型", 6.0, 22);
+chevron(s, "干预实验进一步验证因果链条", 6.0, 22);
 
 // No key-finding box: the action title already states the mechanism.
 ```
@@ -203,20 +201,20 @@ titleBar(s, "优点 vs. 局限");
 s.addShape("rect", { x: 0.5, y: 1.45, w: 6.2, h: 0.55, fill:{color: C.NAVY}, line:{color: C.NAVY} });
 s.addText("优点 Strengths", { x: 0.5, y: 1.45, w: 6.2, h: 0.55, fontSize: 20, bold: true, color: "FFFFFF", align: "center", valign: "middle", fontFace: F.face });
 s.addText([
-  { text: "提出『细胞存活偏倚』新框架", options: { bullet: true, breakLine: true } },
-  { text: "条件基因敲除 + 多时间点严谨", options: { bullet: true, breakLine: true } },
-  { text: "与 GAlert 在 mTOR 轴完美镜像", options: { bullet: true, breakLine: true } },
-  { text: "Rapamycin 抗衰老效应有细胞机制注脚", options: { bullet: true } },
+  { text: "研究问题清晰且主要结局预先定义", options: { bullet: true, breakLine: true } },
+  { text: "独立数据与多种分析相互验证", options: { bullet: true, breakLine: true } },
+  { text: "机制实验与观察结果方向一致", options: { bullet: true, breakLine: true } },
+  { text: "完整报告效应量、不确定性与敏感性分析", options: { bullet: true } },
 ], { x: 0.7, y: 2.15, w: 6.0, h: 4.2, fontSize: 16, color: C.BLACK, fontFace: F.face, paraSpaceAfter: 6 });
 
 // Right column — limitations
 s.addShape("rect", { x: 7.15, y: 1.45, w: 5.65, h: 0.55, fill:{color: C.RED}, line:{color: C.RED} });
 s.addText("局限 Limitations", { x: 7.15, y: 1.45, w: 5.65, h: 0.55, fontSize: 20, bold: true, color: "FFFFFF", align: "center", valign: "middle", fontFace: F.face });
 s.addText([
-  { text: "仅用小鼠 (C57BL/6)，缺乏人源验证", options: { bullet: true, breakLine: true } },
-  { text: "NDRG1 上游触发机制未阐明", options: { bullet: true, breakLine: true } },
-  { text: "BaCl2 连续损伤模型的生理相关性存疑", options: { bullet: true, breakLine: true } },
-  { text: "是否适用于其他组织干细胞待验证", options: { bullet: true } },
+  { text: "样本来源单一，外部有效性仍需验证", options: { bullet: true, breakLine: true } },
+  { text: "部分混杂因素无法由当前设计完全排除", options: { bullet: true, breakLine: true } },
+  { text: "机制证据仍依赖有限的实验条件", options: { bullet: true, breakLine: true } },
+  { text: "长期结局与真实场景适用性尚不明确", options: { bullet: true } },
 ], { x: 7.35, y: 2.15, w: 5.45, h: 4.2, fontSize: 16, color: C.BLACK, fontFace: F.face, paraSpaceAfter: 6 });
 
 keyFindingIfNeeded(s, "概念上锐利、机制清晰；跨物种 / 跨组织边界待后续验证");
@@ -234,17 +232,17 @@ titleBar(s, "Take-home Message");
 
 // Three chevron-prefixed takeaways
 const takeaways = [
-  "老年MuSC的NDRG1累积 = 细胞层面的存活偏倚",
-  "以牺牲快速活化/再生为代价，换取长期存活与静息池维持",
-  "为组织衰老提供不同于拮抗多效性的解释角度",
-  "Rapamycin 等 mTOR 抑制剂抗衰老效应获得细胞机制注脚",
+  "主要分析支持预先提出的研究假设",
+  "独立测量与敏感性分析提高了结论的稳健性",
+  "机制实验为观察到的组间差异提供解释",
+  "外部验证与长期结局仍是下一步重点",
 ];
 takeaways.forEach((t, i) => {
   const y = 1.65 + i*0.85;
   chevron(s, t, y, 22);
 });
 
-keyFindingIfNeeded(s, "Survivorship bias：干细胞池是被筛选出来的，而不是整体『老化』");
+keyFindingIfNeeded(s, "多层证据形成一致结论，但推广范围仍受研究设计限制");
 ```
 
 ---
@@ -256,12 +254,10 @@ Simple white slide, no red box.
 ```javascript
 titleBar(s, "References");
 const refs = [
-  "Kang J. et al. Science 391, 517–521 (2026). DOI: 10.1126/science.ads9175 (this paper)",
-  "Rodgers JT. et al. Nature 510, 393–396 (2014). — GAlert state",
-  "Haller S. et al. Cell Stem Cell 21, 806–818 (2017). — mTOR and MuSC survival",
-  "Conboy IM. et al. Nature 433, 760–764 (2005). — Aged MuSC activation deficit",
-  "Brett JO. et al. Nat Metab 2, 307–317 (2020); Benjamin DI. et al. Cell Metab 35 (2023); Kang J. et al. Nat Metab 6 (2024).",
-  "Williams GC. Evolution 11, 398–411 (1957). — Antagonistic pleiotropy",
+  "[First author] et al. [Journal] [volume], [pages] ([year]). DOI: [verified DOI] (primary paper)",
+  "[Author] et al. [Journal] [volume], [pages] ([year]). — background evidence",
+  "[Author] et al. [Journal] [volume], [pages] ([year]). — method precedent",
+  "[Author] et al. [Journal] [volume], [pages] ([year]). — contrasting result",
 ];
 const runs = refs.flatMap((r, i) => [
   { text: r, options: { breakLine: true } },
@@ -378,6 +374,7 @@ function figureCaption(slide, text, x, y, w) {
 □ Red key-finding defaults to off; when present, it adds a non-duplicative decisive takeaway
 □ No red bottom key-finding box on outline / agenda / table-of-contents slides
 □ No run of three or more consecutive slides with bottom red key-finding boxes
+□ Bottom red key-finding boxes appear on no more than one third of all slides
 □ Figures centered or in left-figure / right-text layout, without decorative outer frames
 □ Figure/subfigure titles start at least 0.20" below full-width chevron headers
 □ Figure captions are audience-facing only: `图N · 主题` / `表N · 主题` / `概念图 · 主题`

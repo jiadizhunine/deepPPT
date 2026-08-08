@@ -8,7 +8,12 @@ deepPPT checks.  The visual specification lives in
 ## Runtime contract
 
 Use PptxGenJS 4.0.1 and create a new presentation rather than modifying an
-input package.  A minimal entry point is:
+input package. Install the pinned project dependency with `npm install`. Pass
+only PNG, JPEG, or SVG image assets to the builder; convert ICNS, JXL,
+HEIF/HEIC, JP2, and other image containers to PNG first. Always launch builders
+through `scripts/run_node_with_deps.py`; it preloads the deepPPT image policy
+and disables every other `image-size` parser before PptxGenJS is imported. A
+minimal entry point is:
 
 ```javascript
 const pptxgen = require("pptxgenjs");
@@ -34,15 +39,17 @@ main().catch((error) => {
 });
 ```
 
-Run a builder through the repository wrapper when `pptxgenjs` is installed
-globally:
+Run a builder through the repository wrapper. It resolves the project-local
+dependency first and keeps global packages as a compatibility fallback:
 
 ```bash
 .venv/bin/python scripts/run_node_with_deps.py path/to/build.js
 ```
 
-The wrapper exposes the current Python executable as `DEEPPPT_PYTHON`.  The
-maintained example builder uses that value to call the normalizer after writing
+The wrapper exposes the current Python executable as `DEEPPPT_PYTHON`. It also
+sets `DEEPPPT_NODE_SCRIPT` so the image policy resolves dependencies beside the
+builder on native Windows, macOS, Linux, and WSL. The maintained example builder
+uses that value to call the normalizer after writing
 the file.
 
 ## Names that support deterministic QA
@@ -52,6 +59,13 @@ beginning with `Segmented Template Rule`.  `qa_layout.py` counts those shapes
 and rejects a missing or flattened rule.  Use descriptive object names for
 other repeated components as well; they make package inspection easier without
 placing diagnostic text on the slide.
+
+Name maintained semantic text boxes consistently (`DeepPPT Slide Title`,
+`DeepPPT Chevron`, `DeepPPT Card Body`, and `DeepPPT Key Finding Text`). The
+layout checker uses those non-visible object names to catch displaced title
+systems and card text boxes that are too short at the authored font size. Do
+not depend on `fit: "shrink"` to rescue undersized boxes: PowerPoint and
+LibreOffice can calculate wrapping differently.
 
 Keep all coordinates inside the grid in `style_guide.md`.  Model the bottom
 key-finding as an optional slide-plan field and leave it `null` by default:
@@ -90,7 +104,10 @@ Run these commands from the repository root:
 .venv/bin/python scripts/render_preview.py output.pptx --out preview
 ```
 
-The package checker verifies ZIP integrity, required presentation parts,
-relationship targets, slide references, and the notes-master element order.  A
-passing package check does not replace rendered review.  Inspect each preview
-page and regenerate from the JavaScript source when a visual defect appears.
+The normalizer fixes the notes-master element order, removes content-type
+overrides for parts PptxGenJS did not write, and gives the notes master a theme
+part distinct from the slide master.  The package checker independently verifies
+those rules together with ZIP integrity, required parts, relationship targets,
+and slide references.  A passing package check does not replace rendered review.
+Inspect each preview page and regenerate from the JavaScript source when a visual
+defect appears.

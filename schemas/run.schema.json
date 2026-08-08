@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jiadizhunine/deepPPT/schemas/run.schema.json",
+  "title": "deepPPT Durable Run",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "status",
+    "stage",
+    "revision",
+    "brief",
+    "sources",
+    "orchestration",
+    "preferences",
+    "permissions",
+    "routing",
+    "artifacts",
+    "stage_results",
+    "next_action"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$" },
+    "status": {
+      "enum": [
+        "active",
+        "awaiting_agent",
+        "awaiting_review",
+        "needs_revision",
+        "blocked",
+        "complete",
+        "cancelled"
+      ]
+    },
+    "stage": {
+      "enum": [
+        "created",
+        "inspected",
+        "planned",
+        "built",
+        "checked",
+        "rendered",
+        "reviewed",
+        "complete"
+      ]
+    },
+    "revision": { "type": "integer", "minimum": 0 },
+    "brief": { "type": "object" },
+    "sources": { "type": "array", "items": { "type": "string" } },
+    "orchestration": {
+      "type": "object",
+      "required": ["mode", "planner", "inner_agent", "conversation_persisted"],
+      "properties": {
+        "mode": { "const": "host_orchestrated" },
+        "planner": { "const": "host_agent" },
+        "inner_agent": { "const": false },
+        "conversation_persisted": { "const": false }
+      },
+      "additionalProperties": false
+    },
+    "preferences": {
+      "type": "object",
+      "required": ["intro_concept_image_requested"],
+      "properties": {
+        "intro_concept_image_requested": { "type": "boolean" }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "required": ["baidu_ocr_allowed"],
+      "properties": {
+        "baidu_ocr_allowed": { "type": "boolean" }
+      }
+    },
+    "routing": {
+      "type": "object",
+      "required": ["intro_concept_image", "baidu_ocr"]
+    },
+    "artifacts": { "type": "object" },
+    "stage_results": { "type": "object" },
+    "next_action": { "type": ["string", "null"] }
+  }
+}

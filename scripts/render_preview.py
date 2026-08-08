@@ -19,10 +19,15 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 
-from libreoffice_runtime import find_libreoffice, libreoffice_environment
+from libreoffice_runtime import (
+    find_libreoffice,
+    libreoffice_environment,
+    running_in_wsl,
+)
 
 
 def main() -> int:
@@ -69,16 +74,19 @@ def main() -> int:
 
 
 def convert_pptx_to_pdf(pptx: Path, pdf_path: Path) -> str:
-    if platform.system() == "Darwin":
+    system = platform.system()
+    if system == "Darwin":
         candidates = [
             ("macOS PowerPoint", _convert_with_macos_powerpoint),
             ("LibreOffice", _convert_with_libreoffice),
         ]
-    elif platform.system() == "Windows":
+    elif system == "Windows":
         candidates = [
             ("Windows PowerPoint", _convert_with_windows_powerpoint),
             ("LibreOffice", _convert_with_libreoffice),
         ]
+    elif running_in_wsl():
+        candidates = [("WSL LibreOffice", _convert_with_libreoffice)]
     else:
         candidates = [("LibreOffice", _convert_with_libreoffice)]
 
@@ -93,7 +101,8 @@ def convert_pptx_to_pdf(pptx: Path, pdf_path: Path) -> str:
     detail = "; ".join(errors) if errors else "no supported PPTX-to-PDF backend found"
     raise RuntimeError(
         "could not convert PPTX to PDF. Install LibreOffice, or use PowerPoint "
-        f"on macOS/Windows. Details: {detail}"
+        "on native macOS/Windows. WSL uses its Linux LibreOffice installation "
+        f"and does not automate Windows PowerPoint. Details: {detail}"
     )
 
 
@@ -102,22 +111,30 @@ def _convert_with_libreoffice(pptx: Path, pdf_path: Path) -> bool:
     if not executable:
         return False
 
-    result = subprocess.run(
-        [
-            str(executable),
-            "--headless",
-            "--convert-to",
-            "pdf",
-            "--outdir",
-            str(pdf_path.parent),
-            str(pptx),
-        ],
-        capture_output=True,
-        text=True,
-        env=libreoffice_environment(),
-        timeout=120,
-    )
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
     produced = pdf_path.parent / f"{pptx.stem}.pdf"
+    produced.unlink(missing_ok=True)
+    with tempfile.TemporaryDirectory(prefix="deepppt-libreoffice-") as profile:
+        profile_uri = Path(profile).resolve().as_uri()
+        result = subprocess.run(
+            [
+                str(executable),
+                f"-env:UserInstallation={profile_uri}",
+                "--headless",
+                "--nologo",
+                "--nodefault",
+                "--nofirststartwizard",
+                "--convert-to",
+                "pdf:impress_pdf_Export",
+                "--outdir",
+                str(pdf_path.parent),
+                str(pptx),
+            ],
+            capture_output=True,
+            text=True,
+            env=libreoffice_environment(),
+            timeout=120,
+        )
     if result.returncode != 0 or not produced.exists():
         raise RuntimeError((result.stderr or result.stdout or "conversion failed").strip())
     if produced != pdf_path:
@@ -132,9 +149,14 @@ def libreoffice_executable() -> Path | None:
 def _convert_with_macos_powerpoint(pptx: Path, pdf_path: Path) -> bool:
     if platform.system() != "Darwin":
         return False
-    app = Path("/Applications/Microsoft PowerPoint.app")
-    if not app.exists() or not shutil.which("osascript"):
+    app_candidates = (
+        Path("/Applications/Microsoft PowerPoint.app"),
+        Path.home() / "Applications" / "Microsoft PowerPoint.app",
+    )
+    if not any(path.exists() for path in app_candidates) or not shutil.which("osascript"):
         return False
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf_path.unlink(missing_ok=True)
 
     # Microsoft Office for Mac may prompt for access when AppleScript writes to
     # arbitrary folders. Write inside PowerPoint's own container first, then let
@@ -149,27 +171,55 @@ def _convert_with_macos_powerpoint(pptx: Path, pdf_path: Path) -> bool:
         / "deepPPT-preview"
     )
     sandbox_dir.mkdir(parents=True, exist_ok=True)
-    sandbox_pdf = sandbox_dir / f"{pptx.stem}-{os.getpid()}-{uuid.uuid4().hex[:8]}.pdf"
+    sandbox_id = f"{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    sandbox_pptx = sandbox_dir / f"{pptx.stem}-{sandbox_id}.pptx"
+    sandbox_pdf = sandbox_dir / f"{pptx.stem}-{sandbox_id}.pdf"
+    shutil.copy2(pptx, sandbox_pptx)
 
-    script = f'''
-tell application "Microsoft PowerPoint"
-    open POSIX file "{escape_applescript(str(pptx))}"
-    save active presentation in POSIX file "{escape_applescript(str(sandbox_pdf))}" as save as PDF
-    close active presentation saving no
-end tell
+    script = '''
+on run argv
+    set inputPath to item 1 of argv
+    set outputPath to item 2 of argv
+    tell application "Microsoft PowerPoint"
+        activate
+        set presentationCountBeforeOpen to count of presentations
+        open POSIX file inputPath
+        repeat with attempt from 1 to 40
+            if (count of presentations) > presentationCountBeforeOpen then exit repeat
+            delay 0.25
+        end repeat
+        set presentationCountAfterOpen to count of presentations
+        if presentationCountAfterOpen <= presentationCountBeforeOpen then
+            error "PowerPoint did not finish opening the presentation"
+        end if
+        set openedPresentation to presentation presentationCountAfterOpen
+        try
+            save openedPresentation in POSIX file outputPath as save as PDF
+        on error errorMessage number errorNumber
+            close openedPresentation saving no
+            error errorMessage number errorNumber
+        end try
+        close openedPresentation saving no
+    end tell
+end run
 '''
-    result = subprocess.run(
-        ["osascript"],
-        input=script,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    if result.returncode != 0 or not sandbox_pdf.exists():
-        raise RuntimeError((result.stderr or result.stdout or "conversion failed").strip())
-    shutil.copy2(sandbox_pdf, pdf_path)
-    sandbox_pdf.unlink(missing_ok=True)
-    return True
+    try:
+        result = subprocess.run(
+            ["osascript", "-", str(sandbox_pptx), str(sandbox_pdf)],
+            input=script,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if result.returncode != 0 or not sandbox_pdf.exists():
+            raise RuntimeError(
+                (result.stderr or result.stdout or "conversion failed").strip()
+            )
+        shutil.copy2(sandbox_pdf, pdf_path)
+        return True
+    finally:
+        sandbox_pptx.unlink(missing_ok=True)
+        sandbox_pdf.unlink(missing_ok=True)
 
 
 def _convert_with_windows_powerpoint(pptx: Path, pdf_path: Path) -> bool:
@@ -178,6 +228,8 @@ def _convert_with_windows_powerpoint(pptx: Path, pdf_path: Path) -> bool:
     powershell = shutil.which("powershell") or shutil.which("pwsh")
     if not powershell:
         return False
+    pdf_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf_path.unlink(missing_ok=True)
 
     command = f'''
 $ErrorActionPreference = "Stop"
@@ -190,12 +242,22 @@ try {{
     $pres = $pp.Presentations.Open($inputPath, $true, $false, $false)
     $pres.SaveAs($outputPath, 32)
 }} finally {{
-    if ($pres -ne $null) {{ $pres.Close() | Out-Null }}
-    if ($pp -ne $null) {{ $pp.Quit() | Out-Null }}
+    if ($pres -ne $null) {{
+        try {{ $pres.Close() | Out-Null }} finally {{
+            [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($pres) | Out-Null
+        }}
+    }}
+    if ($pp -ne $null) {{
+        try {{ $pp.Quit() | Out-Null }} finally {{
+            [System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($pp) | Out-Null
+        }}
+    }}
+    [GC]::Collect()
+    [GC]::WaitForPendingFinalizers()
 }}
 '''
     result = subprocess.run(
-        [powershell, "-NoProfile", "-Command", command],
+        [powershell, "-NoProfile", "-NonInteractive", "-Command", command],
         capture_output=True,
         text=True,
         timeout=120,
@@ -292,10 +354,6 @@ def clear_previous_render(pdf_path: Path, slides_dir: Path) -> None:
 def slide_image_sort_key(path: Path) -> tuple[int, str]:
     match = re.search(r"(\d+)(?=\.[^.]+$)", path.name)
     return (int(match.group(1)) if match else 0, path.name)
-
-
-def escape_applescript(value: str) -> str:
-    return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
 def quote_powershell(value: str) -> str:
