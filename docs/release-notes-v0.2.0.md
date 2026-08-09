@@ -12,7 +12,7 @@ keeping the existing academic style and QA system.
 - validated deck-plan and visual-review JSON contracts;
 - capability discovery for lite/full profiles, host vision/image generation,
   renderers, and optional providers;
-- a portable `deepppt` JSON CLI and an optional MCP adapter over the same core;
+- a portable `deepppt` JSON CLI over the same framework core;
 - a single-planner contract: the host Agent plans once, deepPPT starts no inner
   model and stores no chat transcript, identical plan writes are idempotent,
   and different plans require an explicit replacement revision;

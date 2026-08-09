@@ -28,20 +28,6 @@ deepPPT 已从单一 Prompt/Skill 升级为宿主 Agent 原生的科研 PPT 框�
 
 它不捆绑语言模型、本地 OCR 模型、Docker 或 WSL。默认运行仍然轻量，但工作流本身不再依赖 Agent “记得做过什么”。
 
-## 架构借鉴
-
-v0.2.0 独立实现了以下成熟设计，没有复制对方代码、Prompt、模板或素材：
-
-- [PPTAgent / DeepPresenter](https://github.com/icip-cas/PPTAgent)：先规划后生成、参考驱动、渲染反思，以及内容/设计/连贯性分层评价。
-- [Codex Slides](https://github.com/nexu-io/codex-slides)：持久化项目、显式 run 生命周期、断点续跑、能力发现，以及 CLI/MCP 共用一套核心逻辑。
-- [Hermes Agent](https://github.com/NousResearch/hermes-agent)：宿主能力与任务工具分开声明、可组合能力集，以及持久化任务状态。
-- [OpenClaw](https://docs.openclaw.ai/gateway/sandbox-vs-tool-policy-vs-elevated)：把“能力是否存在”“工具是否允许”“执行环境在哪里”作为不同控制层，并提供可解释的有效策略。
-- [Presenton](https://github.com/presenton/presenton)：图片 provider 可关闭、BYOK 和跨平台桌面入口；deepPPT 只借鉴 provider 开关，不引入其服务端栈。
-
-deepPPT 保留自己的科研场景约束：证据先行、可编辑 PPTX、深蓝到浅色的分段横线、双蓝块标题栏、选择性红色 key-finding，以及 PowerPoint/LibreOffice 实际渲染门禁。
-
-没有引入 Hermes/OpenClaw 的通用记忆、消息平台、定时任务或数十个工具，也没有采用 DeepPresenter 的 9B 本地模型、Docker 沙箱和 WSL 依赖。社区对工具 schema 膨胀的反馈进一步支持按任务只暴露 PPT 所需能力，而不是构建通用个人助理。
-
 ## 核心能力
 
 - `created -> inspected -> planned -> built -> checked -> rendered -> reviewed -> complete` 的持久化状态机。
@@ -50,16 +36,16 @@ deepPPT 保留自己的科研场景约束：证据先行、可编辑 PPTX、深�
 - 每次运行保存在工作区 `.deepppt/runs/<run-id>/`，包含 `run.json`、事件日志、来源摘要、计划、每版 PPTX、QA 报告和预览。
 - JSON deck-plan 中间表示，要求实质页具有主张、证据、来源引用、视觉策略和红框决策。
 - QA 或视觉复核失败后进入 `needs_revision`，允许登记新计划或新 PPTX 后继续同一个 run。
-- CLI 是跨平台标准接口；MCP 只是同一 `AgentFramework` 的可选薄适配层。
+- JSON CLI 提供跨平台、可脚本化的标准接口。
 - ImageGen 的“可用”与用户的“要求”分开记录。只有用户明确要求、任务记录该要求、且 Codex 宿主确实提供 ImageGen 时，才可生成最多一张介绍页概念图；否则不生成。
 - 百度 OCR 是可选网络 provider。每个任务默认无权上传；用户可授予、查看和撤销该任务的权限，密钥存在本身不等于授权。
 
 ## 示例
 
-| 语言 | PPTX | 预览 |
+| 语言 | 高清预览 | 可编辑 PPTX |
 | --- | --- | --- |
-| 中文 | [deepPPT_intro_zh.pptx](./references/example_pptx/deepPPT_intro_zh.pptx) | <img src="./assets/previews/deepPPT_intro_zh_contact_sheet.png" width="420" alt="中文示例预览"> |
-| English | [deepPPT_intro_en.pptx](./references/example_pptx/deepPPT_intro_en.pptx) | <img src="./assets/previews/deepPPT_intro_en_contact_sheet.png" width="420" alt="English example preview"> |
+| 中文 | <a href="https://raw.githubusercontent.com/jiadizhunine/deepPPT/main/assets/previews/deepPPT_intro_zh_contact_sheet.png"><img src="./assets/previews/deepPPT_intro_zh_contact_sheet.png" width="420" alt="中文最新样例预览"></a><br>[打开完整预览](https://raw.githubusercontent.com/jiadizhunine/deepPPT/main/assets/previews/deepPPT_intro_zh_contact_sheet.png) | [直接下载最新样例](https://github.com/jiadizhunine/deepPPT/releases/download/v0.2.0/deepPPT_intro_zh.pptx) |
+| English | <a href="https://raw.githubusercontent.com/jiadizhunine/deepPPT/main/assets/previews/deepPPT_intro_en_contact_sheet.png"><img src="./assets/previews/deepPPT_intro_en_contact_sheet.png" width="420" alt="English latest example preview"></a><br>[Open full preview](https://raw.githubusercontent.com/jiadizhunine/deepPPT/main/assets/previews/deepPPT_intro_en_contact_sheet.png) | [Download latest example](https://github.com/jiadizhunine/deepPPT/releases/download/v0.2.0/deepPPT_intro_en.pptx) |
 
 ## 完整安装
 
@@ -193,16 +179,6 @@ PowerShell 设置方式为
 不保存令牌或 API Key。仅检测到配置、甚至显式执行 `ocr`，都不能绕过
 未授权状态；任务完成或取消时会自动撤销网络权限。优先使用宿主已有视觉能力，只有纯图片文字确实需要结构化提取时再调用 OCR。
 
-## 可选 MCP
-
-安装 `.[full]` 后可启动 stdio MCP server：
-
-```bash
-DEEPPPT_HOME=/absolute/path/to/deepPPT .venv/bin/deepppt-mcp
-```
-
-MCP 与 CLI 调用同一个 Python 核心，不维护第二套状态机。仅有 shell/Skill 能力的宿主直接调用 JSON CLI 即可。
-
 ## 视觉规则
 
 - 所有标准内容页复用同一条深蓝到浅色的 60 段模板横线。
@@ -216,7 +192,7 @@ MCP 与 CLI 调用同一个 Python 核心，不维护第二套状态机。仅有
 ## 项目结构
 
 ```text
-src/deepppt/                    # AgentFramework、状态、路由、CLI、可选 MCP/OCR
+src/deepppt/                    # AgentFramework、状态、路由、CLI 与可选 OCR
 scripts/deepppt.py              # 从源码仓库直接运行的 CLI wrapper
 schemas/                        # deck plan、visual review、run JSON 契约
 examples/                       # 最小有效契约示例
@@ -231,4 +207,4 @@ references/example_pptx/        # 公开示例和维护用 builder
 
 ## 许可证
 
-deepPPT 原创实现采用 [MIT 许可证](./LICENSE)。第三方项目仅作为架构研究来源，未复制其代码、Prompt、模板或素材。
+deepPPT 采用 [MIT 许可证](./LICENSE)。

@@ -28,20 +28,6 @@ deepPPT has evolved from a prompt-oriented Skill into a host-agent-native framew
 
 It does not bundle an LLM, local OCR model, Docker, or WSL. The desktop runtime remains lightweight, while the workflow no longer depends on an Agent remembering which checks it performed.
 
-## Architectural influences
-
-v0.2.0 independently implements ideas studied in several projects. It does not copy their code, prompts, templates, or assets:
-
-- [PPTAgent / DeepPresenter](https://github.com/icip-cas/PPTAgent): plan-before-generation, reference-driven creation, rendered reflection, and separate content/design/coherence evaluation.
-- [Codex Slides](https://github.com/nexu-io/codex-slides): durable projects, explicit run lifecycles, resume support, capability discovery, and CLI/MCP parity over one core.
-- [Hermes Agent](https://github.com/NousResearch/hermes-agent): separate host capability declarations, composable toolsets, and durable task state.
-- [OpenClaw](https://docs.openclaw.ai/gateway/sandbox-vs-tool-policy-vs-elevated): separate controls for capability availability, tool permission, and execution location, with an explainable effective policy.
-- [Presenton](https://github.com/presenton/presenton): switchable image providers, BYOK, and cross-platform desktop entrypoints; deepPPT borrows the provider switch, not the server stack.
-
-deepPPT retains its academic focus: evidence-led narratives, editable PPTX, the segmented navy-to-light rule, two-block title marker, selective red key findings, package-level validation, and real PowerPoint/LibreOffice rendering.
-
-It deliberately omits Hermes/OpenClaw messaging, general memory, scheduling, and broad tool catalogs, as well as DeepPresenter's recommended 9B local model, Docker sandbox, and WSL dependency. Community reports of tool-schema bloat reinforce the task-scoped, presentation-only surface.
-
 ## Core capabilities
 
 - Durable `created -> inspected -> planned -> built -> checked -> rendered -> reviewed -> complete` state machine.
@@ -51,16 +37,16 @@ It deliberately omits Hermes/OpenClaw messaging, general memory, scheduling, and
 - Workspace-local runs under `.deepppt/runs/<run-id>/`, including state, events, source extracts, plans, every PPTX revision, reports, and previews.
 - A deck-plan intermediate representation requiring claims, evidence, source references, visual strategy, and an explicit key-finding decision.
 - Revision loops after deterministic or visual QA failures.
-- A portable JSON CLI as the canonical interface, with an optional thin MCP adapter over the same `AgentFramework`.
+- A portable, scriptable JSON CLI as the canonical cross-platform interface.
 - ImageGen availability and user intent are recorded separately. One introduction concept image is allowed only when the user explicitly requests it and the task runs in Codex with host ImageGen; otherwise none is generated.
 - Optional Baidu OCR with task-scoped grant, view, and revoke controls. Configured credentials are never treated as permission.
 
 ## Examples
 
-| Language | PPTX | Preview |
+| Language | Full preview | Editable PPTX |
 | --- | --- | --- |
-| Chinese | [deepPPT_intro_zh.pptx](./references/example_pptx/deepPPT_intro_zh.pptx) | <img src="./assets/previews/deepPPT_intro_zh_contact_sheet.png" width="420" alt="Chinese example preview"> |
-| English | [deepPPT_intro_en.pptx](./references/example_pptx/deepPPT_intro_en.pptx) | <img src="./assets/previews/deepPPT_intro_en_contact_sheet.png" width="420" alt="English example preview"> |
+| Chinese | <a href="https://raw.githubusercontent.com/jiadizhunine/deepPPT/main/assets/previews/deepPPT_intro_zh_contact_sheet.png"><img src="./assets/previews/deepPPT_intro_zh_contact_sheet.png" width="420" alt="Latest Chinese example preview"></a><br>[Open full preview](https://raw.githubusercontent.com/jiadizhunine/deepPPT/main/assets/previews/deepPPT_intro_zh_contact_sheet.png) | [Download latest example](https://github.com/jiadizhunine/deepPPT/releases/download/v0.2.0/deepPPT_intro_zh.pptx) |
+| English | <a href="https://raw.githubusercontent.com/jiadizhunine/deepPPT/main/assets/previews/deepPPT_intro_en_contact_sheet.png"><img src="./assets/previews/deepPPT_intro_en_contact_sheet.png" width="420" alt="Latest English example preview"></a><br>[Open full preview](https://raw.githubusercontent.com/jiadizhunine/deepPPT/main/assets/previews/deepPPT_intro_en_contact_sheet.png) | [Download latest example](https://github.com/jiadizhunine/deepPPT/releases/download/v0.2.0/deepPPT_intro_en.pptx) |
 
 ## Full installation
 
@@ -199,16 +185,6 @@ key. Configured credentials and an `ocr` call cannot bypass a denied state.
 Completion or cancellation automatically revokes network-provider permission.
 Prefer host vision and use OCR only when image-only text needs structured extraction.
 
-## Optional MCP
-
-The `full` extra includes the stdio MCP adapter:
-
-```bash
-DEEPPPT_HOME=/absolute/path/to/deepPPT .venv/bin/deepppt-mcp
-```
-
-MCP and CLI share the same Python core. Hosts with shell or Skill support can use the JSON CLI directly.
-
 ## Visual contract
 
 - Every standard content slide uses the same 60-piece navy-to-light segmented rule.
@@ -222,7 +198,7 @@ MCP and CLI share the same Python core. Hosts with shell or Skill support can us
 ## Repository layout
 
 ```text
-src/deepppt/                    # framework, state, routing, CLI, optional MCP/OCR
+src/deepppt/                    # framework, state, routing, CLI, optional OCR
 scripts/deepppt.py              # repository-checkout CLI wrapper
 schemas/                        # deck plan, visual review, and run contracts
 examples/                       # minimum valid contract examples
@@ -237,4 +213,4 @@ references/example_pptx/        # public examples and maintained builder
 
 ## License
 
-The original deepPPT implementation is licensed under [MIT](./LICENSE). Third-party projects are architecture research sources only; their code, prompts, templates, and assets are not copied here.
+deepPPT is licensed under [MIT](./LICENSE).
